@@ -1,0 +1,25 @@
+# ============================================================
+# Document Intelligence Module — Phase 1 Dependencies
+# ============================================================
+# Install with: pip install -r requirements-phase1.txt
+#
+# NOTE: Install PyTorch with CUDA support FIRST:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+# ============================================================
+
+# --- Core ---
+pydantic>=2.9.0
+pydantic-settings>=2.5.0
+
+# --- OCR: Qaari VLM ---
+transformers>=4.45.0
+accelerate>=0.34.0
+qwen-vl-utils>=0.0.8
+
+# --- Image Processing ---
+Pillow>=10.4.0
+opencv-python-headless>=4.10.0
+numpy>=1.26.0
+
+# --- Utilities ---
+aiofiles>=24.1.0
