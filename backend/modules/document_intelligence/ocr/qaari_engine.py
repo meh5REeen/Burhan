@@ -41,6 +41,7 @@ class QaariOCREngine(BaseOCREngine):
         torch_dtype: str = "bfloat16",
         max_new_tokens: int = 2048,
         preprocessor_config: Optional[PreprocessingConfig] = None,
+        max_pixels: int = 1024 * 28 * 28,
     ):
         self.adapter_id = adapter_id
         self.base_model_id = base_model_id
@@ -48,6 +49,15 @@ class QaariOCREngine(BaseOCREngine):
         self.model_id = f"{base_model_id}+{adapter_id}"
         self.device = device
         self.max_new_tokens = max_new_tokens
+        # Qwen2-VL turns image area into visual tokens (1 token per 28x28 px).
+        # Capping pixels keeps VRAM bounded on a 6 GB GPU.
+        self.max_pixels = max_pixels
+        # Benchmarked on real SMEDA Urdu pages (tests/benchmark_ocr.py):
+        #   custom prompt + rp 1.05   -> CER 29.6%  (best)
+        #   training prompt + rp 1.0  -> CER 35.8%
+        #   training prompt + rp 1.05 -> CER 48.7%
+        self.use_training_prompt = False
+        self.repetition_penalty = 1.05
         self._model = None
         self._processor = None
         self._preprocessor = ImagePreprocessor(preprocessor_config or PreprocessingConfig())
@@ -114,6 +124,8 @@ class QaariOCREngine(BaseOCREngine):
                     self.adapter_id,
                 )
             self._load_adapter_weights_remapped()
+            # LoRA is kept unmerged on purpose: English lines are read with the
+            # adapter disabled (plain Qwen2-VL), see ocr_images(use_adapter=False).
             self._model.eval()  # Set to inference mode
 
             # Step 3: Load the processor (tokenizer + image processor)
@@ -184,7 +196,7 @@ class QaariOCREngine(BaseOCREngine):
             {
                 "role": "user",
                 "content": [
-                    {"type": "image", "image": preprocessed},
+                    {"type": "image", "image": preprocessed, "max_pixels": self.max_pixels},
                     {"type": "text", "text": prompt},
                 ],
             }
@@ -296,6 +308,109 @@ class QaariOCREngine(BaseOCREngine):
             )
         print(f"[QAARI] LoRA weights loaded: {len(remapped)} tensors applied")
 
+    # Prompts below were chosen by side-by-side tests on SMEDA pages:
+    # "Transcribe..." was the most literal for English lines on base Qwen2-VL
+    # ("What is the text..." / "OCR this line..." invite paraphrase/continuation).
+    ENGLISH_LINE_PROMPT = "Transcribe the text in this image."
+    SCRIPT_PROMPT = (
+        "Is the text in this image written in the Latin alphabet or in Arabic/Urdu "
+        "script? Answer with one word: Latin or Arabic."
+    )
+
+    def detect_urdu_script(self, images: list[Image.Image], batch_size: int = 12) -> list[bool]:
+        """
+        Per-image: is it Urdu/Arabic script (True) or Latin (False)?
+        Uses the base model (adapter off); only 1-3 generated tokens per image.
+        Unclear answers default to True (Qaari handles both scripts).
+        """
+        answers = self.ocr_images(
+            images, batch_size=batch_size, max_new_tokens=3,
+            prompt=self.SCRIPT_PROMPT, use_adapter=False, length_budget=False,
+        )
+        return [not a.strip().lower().startswith("latin") for a in answers]
+
+    def ocr_images(
+        self,
+        images: list[Image.Image],
+        language_hint: str = "mixed",
+        batch_size: int = 6,
+        max_new_tokens: int = 192,
+        prompt: Optional[str] = None,
+        use_adapter: bool = True,
+        length_budget: bool = True,
+    ) -> list[str]:
+        """
+        OCR many small images (e.g. single text lines) in batched GPU calls.
+
+        Qaari is most accurate on line-sized crops, and batching lines of
+        similar size gives a large throughput boost over one-at-a-time.
+
+        use_adapter=False runs plain Qwen2-VL (better for English-only lines:
+        the Urdu fine-tune tends to keep "writing" past the end of English text).
+        Returns one string per input image, in order.
+        """
+        if not images:
+            return []
+        if not self.is_loaded():
+            self.load_model()
+
+        from contextlib import nullcontext
+        from qwen_vl_utils import process_vision_info
+
+        prompt = prompt or self._build_prompt(language_hint)
+        tokenizer = self._processor.tokenizer
+        tokenizer.padding_side = "left"  # required for batched generation
+
+        # Batch crops of similar width together: less padding, faster, and the
+        # per-batch token budget below stays tight.
+        order = sorted(range(len(images)), key=lambda k: images[k].width)
+        outputs: list[str] = [""] * len(images)
+        for i in range(0, len(order), batch_size):
+            idx = order[i:i + batch_size]
+            chunk = [images[k] for k in idx]
+            # A line of text can't need more tokens than its width allows
+            # (~1 token per 6 px). Stops small crops (logos, stamps, tiny
+            # fragments) from hallucinating whole paragraphs.
+            budget = max_new_tokens
+            if length_budget:
+                budget = min(max_new_tokens, max(im.width for im in chunk) // 6 + 24)
+            conversations = [
+                [{
+                    "role": "user",
+                    "content": [
+                        {"type": "image", "image": im.convert("RGB"), "max_pixels": self.max_pixels},
+                        {"type": "text", "text": prompt},
+                    ],
+                }]
+                for im in chunk
+            ]
+            texts = [
+                self._processor.apply_chat_template(c, tokenize=False, add_generation_prompt=True)
+                for c in conversations
+            ]
+            image_inputs, _ = process_vision_info(conversations)
+            inputs = self._processor(
+                text=texts, images=image_inputs, padding=True, return_tensors="pt"
+            ).to(self._model.device)
+
+            # disable_adapter() is a one-shot context manager: make one per batch
+            adapter_ctx = nullcontext() if use_adapter else self._model.disable_adapter()
+            with torch.no_grad(), adapter_ctx:
+                output_ids = self._model.generate(
+                    **inputs,
+                    max_new_tokens=budget,
+                    do_sample=False,
+                    repetition_penalty=self.repetition_penalty,
+                )
+            generated = output_ids[:, inputs.input_ids.shape[1]:]
+            decoded = self._processor.batch_decode(
+                generated, skip_special_tokens=True, clean_up_tokenization_spaces=False
+            )
+            for k, t in zip(idx, decoded):
+                outputs[k] = t.strip()
+
+        return outputs
+
     def is_loaded(self) -> bool:
         """Check if model is loaded."""
         return self._model is not None and self._processor is not None
@@ -313,8 +428,20 @@ class QaariOCREngine(BaseOCREngine):
             torch.cuda.empty_cache()
         print("[QAARI] Model unloaded, memory freed")
 
+    # The exact prompt Qaari was fine-tuned with (from the model card). On our
+    # line-level crops the task-specific prompts below scored better, so this
+    # is opt-in via `use_training_prompt`.
+    TRAINING_PROMPT = (
+        "Below is the image of one page of a document, as well as some raw textual "
+        "content that was previously extracted for it. Just return the plain text "
+        "representation of this document as if you were reading it naturally. "
+        "Do not hallucinate."
+    )
+
     def _build_prompt(self, language_hint: str) -> str:
-        """Build the OCR prompt based on expected language."""
+        """Build the OCR prompt (task prompt by language, or Qaari's training prompt)."""
+        if self.use_training_prompt:
+            return self.TRAINING_PROMPT
         prompts = {
             "urdu": (
                 "Perform OCR on this image. Extract all Urdu Nastaliq text "

@@ -11,6 +11,34 @@ on branch `feature/document-intelligence-ocr`. The old folder `D:\Cyber Job Prep
 working copy, **but its venv (`D:\Cyber Job Prep\.venv`) is still used** to run the code (torch+CUDA
 already installed there). Always run commands from the repo root `D:\burhan\burhan-backend`.
 
+## STATUS (2026-11-18): WORKING OCR MODULE + DEMO
+
+See **DEMO.md** for how to run and present it. Entry point: `service.extract_document(path)`.
+
+What was built (all tested on GPU against real SMEDA templates in `D:\burhan\smeda_contracts`):
+- `services/ocr_pipeline.py`: PDF/image/DOCX -> per-page text. PDF pages use the PyMuPDF text layer
+  when it is real text; junk layers (SMEDA Urdu PDFs use legacy InPage-style fonts, so the text layer
+  is control characters) and scans are rendered at 200 DPI and OCR'd.
+- `ocr/layout.py`: projection-profile line segmentation; splits columns at wide gaps (`row` index rejoins them).
+- `ocr/text_extractor.py`: text-layer quality check + dependency-free DOCX reader.
+- `ocr/qaari_engine.py`: `ocr_images()` batched line OCR (width-sorted, token budget by width),
+  `detect_urdu_script()` (base model, "Latin or Arabic?"). LoRA is **kept unmerged** so English lines
+  run with `disable_adapter()`: the Urdu LoRA "keeps writing" past the end of English lines.
+- `router.py` (FastAPI, mountable), `demo_server.py` + `static/index.html` (upload UI), `demo.py` (CLI).
+- `tests/benchmark_ocr.py` + `tests/fixtures/ground_truth.json`: CER/WER benchmark.
+
+Benchmark (tests/benchmark_ocr.py): Urdu Nastaliq CER 26.7%; English scanned page CER 18.4% / WER 22.8%.
+
+Findings worth knowing:
+- Full-page OCR on Qaari is unusable (repetition loops, 228 s/page); line-level is fast and better.
+- Custom OCR prompt + repetition_penalty 1.05 beat Qaari's training prompt on real pages (CER 29.6 vs 35.8).
+- 300 DPI and upscaling small lines did not improve CER.
+- Qwen2-VL emits box coordinates `(x,y),(x,y)` for logos -> stripped.
+- Windows "paging file too small" on model load = other apps (Chrome) using RAM; needs ~4.5 GB free.
+
+Next ideas: more ground-truth pages; fine-tune on Pakistani legal docs or try Qwen2.5-VL-7B (4-bit);
+mixed lines routed as Latin lose their Urdu part; table/stamp handling.
+
 ## STATUS (2026-11-17)
 
 - **Smoke test PASSES on GPU (RTX 4050):** load 25.4s, VRAM 4.22 GB allocated / 6.0 GB (1.77 GB
