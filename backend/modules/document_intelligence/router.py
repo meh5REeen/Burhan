@@ -10,10 +10,12 @@ import shutil
 import tempfile
 import threading
 from pathlib import Path
+from typing import Literal, Optional
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, Header, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
+from .ocr.gemini_engine import GeminiOCREngine
 from .service import extract_document, get_pipeline
 from .services.ocr_pipeline import SUPPORTED_EXTENSIONS
 
@@ -35,9 +37,10 @@ def _trim_pdf(path: Path, max_pages: int) -> Path:
         return out
 
 
-def _run_extraction(path: Path, force_ocr: bool) -> dict:
+def _run_extraction(path: Path, force_ocr: bool, ocr_engine: str, gemini_key: Optional[str]) -> dict:
     with _gpu_lock:
-        return extract_document(path, force_ocr=force_ocr).to_dict()
+        return extract_document(path, force_ocr=force_ocr, ocr_engine=ocr_engine,
+                                gemini_api_key=gemini_key).to_dict()
 
 
 @router.post("/extract", summary="Extract English/Urdu text from a document")
@@ -45,6 +48,15 @@ async def extract(
     file: UploadFile = File(..., description="PDF, image (PNG/JPG/TIFF) or DOCX"),
     force_ocr: bool = Query(False, description="OCR every page even if the PDF has a text layer"),
     max_pages: int = Query(0, ge=0, description="Only process the first N pages (0 = all)"),
+    ocr_engine: Literal["qaari", "gemini"] = Query(
+        "qaari",
+        description="OCR engine for pages that need OCR. 'qaari' = local & private (default). "
+                    "'gemini' = Google cloud, more accurate on Urdu; page images are sent to Google.",
+    ),
+    # Header, not query param: keys in URLs end up in logs and browser history
+    x_gemini_api_key: Optional[str] = Header(
+        None, description="Optional Gemini API key for this request (else server GEMINI_API_KEY)"
+    ),
 ):
     ext = Path(file.filename or "").suffix.lower()
     if ext not in SUPPORTED_EXTENSIONS:
@@ -58,7 +70,7 @@ async def extract(
         if max_pages and ext == ".pdf":
             path = _trim_pdf(path, max_pages)
         try:
-            result = await run_in_threadpool(_run_extraction, path, force_ocr)
+            result = await run_in_threadpool(_run_extraction, path, force_ocr, ocr_engine, x_gemini_api_key)
         except ValueError as e:
             raise HTTPException(422, str(e))
 
@@ -74,6 +86,7 @@ def health():
     return {
         "status": "ok",
         "ocr_model_loaded": bool(engine and engine.is_loaded()),
+        "gemini_available": GeminiOCREngine.is_configured(),
         "device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
         "supported_types": sorted(SUPPORTED_EXTENSIONS),
     }

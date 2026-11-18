@@ -27,12 +27,20 @@ def extract_document(
     path: str | Path,
     force_ocr: bool = False,
     progress: Optional[ProgressCallback] = None,
+    ocr_engine: str = "qaari",
+    gemini_api_key: Optional[str] = None,
 ) -> DocumentResult:
-    """Extract English/Urdu text from a PDF, image or DOCX file."""
+    """
+    Extract English/Urdu text from a PDF, image or DOCX file.
+
+    ocr_engine: "qaari" (default: local, private) or "gemini" (cloud, opt-in;
+    needs GEMINI_API_KEY; page images are sent to Google).
+    """
     pipeline = get_pipeline()
     previous = pipeline.force_ocr
     pipeline.force_ocr = force_ocr
     try:
-        return pipeline.extract(path, progress=progress)
+        return pipeline.extract(path, progress=progress, ocr_engine=ocr_engine,
+                                gemini_api_key=gemini_api_key)
     finally:
         pipeline.force_ocr = previous

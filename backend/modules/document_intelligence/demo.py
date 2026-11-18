@@ -43,6 +43,8 @@ def main() -> int:
     ap.add_argument("files", nargs="+", help="PDF / image / DOCX files")
     ap.add_argument("--pages", type=int, default=0, help="Only process the first N pages of PDFs")
     ap.add_argument("--force-ocr", action="store_true", help="OCR even if the PDF has a text layer")
+    ap.add_argument("--engine", choices=["qaari", "gemini"], default="qaari",
+                    help="OCR engine: qaari (local, default) or gemini (cloud, needs GEMINI_API_KEY)")
     args = ap.parse_args()
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -51,7 +53,8 @@ def main() -> int:
         path = Path(f)
         src = _first_pages(path, args.pages) if args.pages and path.suffix.lower() == ".pdf" else path
         print(f"\n{'=' * 70}\n{path.name}\n{'=' * 70}")
-        result = extract_document(src, force_ocr=args.force_ocr, progress=lambda m: print(f"  [..] {m}"))
+        result = extract_document(src, force_ocr=args.force_ocr, ocr_engine=args.engine,
+                                  progress=lambda m: print(f"  [..] {m}"))
 
         for p in result.pages:
             print(f"\n--- Page {p.page_number}  [{p.method}, {p.language}, "

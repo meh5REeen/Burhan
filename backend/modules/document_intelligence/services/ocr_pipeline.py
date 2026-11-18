@@ -23,18 +23,26 @@ from typing import Callable, Optional
 
 from PIL import Image, ImageSequence
 
+from ..ocr.gemini_engine import GeminiError, GeminiOCREngine
 from ..ocr.layout import segment_lines
 from ..ocr.text_extractor import extract_docx_text, is_usable_text
 from ..utils.urdu_utils import detect_script, normalize_urdu_text
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
 SUPPORTED_EXTENSIONS = IMAGE_EXTENSIONS | {".pdf", ".docx"}
+OCR_ENGINES = ("qaari", "gemini")
 
 ProgressCallback = Callable[[str], None]
 
 # Qwen2-VL sometimes answers a logo/picture crop with bounding boxes: "(103,125),(896,874)"
 _BOX_COORDS = re.compile(r"\(\s*\d+\s*,\s*\d+\s*\)\s*,?\s*\(\s*\d+\s*,\s*\d+\s*\)")
 _MIN_CROP_HEIGHT = 44
+# Scripts that never occur in Pakistani contracts; the model emits them for
+# signatures, seals and noise (e.g. a signature read as "张三").
+_FOREIGN_SCRIPTS = re.compile(
+    r"[Ͱ-ϿЀ-ӿ֐-׿ऀ-෿฀-࿿"
+    r"ᄀ-ᇿ぀-ヿ㐀-䶿一-鿿가-힯]+"
+)
 
 
 _CHATTY_PREFIX = re.compile(
@@ -66,6 +74,29 @@ def _truncate_to_line(text: str, width_px: int, height_px: int, slack: float = 1
         return text
     cut = text[:max_chars]
     return cut[: cut.rfind(" ")] if " " in cut else cut
+
+
+def _remove_underlines(image: Image.Image) -> Image.Image:
+    """
+    Erase long thin horizontal rules (underlined headings like "فریق اول:",
+    form lines, table borders). The OCR model reads underlined Nastaliq
+    badly and tends to invent text for those lines.
+    """
+    import cv2
+    import numpy as np
+
+    gray = np.asarray(image.convert("L"))
+    ink = (gray < 160).astype(np.uint8) * 255
+    # A rule is a horizontal run much longer than any letter stroke
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(40, image.width // 25), 1))
+    rules = cv2.morphologyEx(ink, cv2.MORPH_OPEN, kernel)
+    if not rules.any():
+        return image
+    # Thicken slightly to cover anti-aliased edges, then paint white
+    rules = cv2.dilate(rules, np.ones((3, 1), np.uint8))
+    out = np.asarray(image).copy()
+    out[rules > 0] = 255
+    return Image.fromarray(out)
 
 
 def _upscale_small(crop: Image.Image) -> Image.Image:
@@ -109,7 +140,7 @@ def collapse_repeats(text: str, max_n: int = 40) -> str:
 @dataclass
 class PageResult:
     page_number: int
-    method: str                 # "digital_text" | "ocr" | "docx"
+    method: str                 # "digital_text" | "ocr" (Qaari) | "ocr_gemini" | "docx"
     text: str
     language: str               # "english" | "urdu" | "mixed" | "unknown"
     processing_time_seconds: float
@@ -158,6 +189,7 @@ class DocumentOCRPipeline:
         self.batch_size = batch_size
         self.force_ocr = force_ocr
         self._engine = engine
+        self._gemini = None
 
     # ------------------------------------------------------------------ engine
     @property
@@ -175,7 +207,32 @@ class DocumentOCRPipeline:
         _ = self.engine
 
     # ------------------------------------------------------------------ public
-    def extract(self, path: str | Path, progress: Optional[ProgressCallback] = None) -> DocumentResult:
+    def extract(
+        self,
+        path: str | Path,
+        progress: Optional[ProgressCallback] = None,
+        ocr_engine: str = "qaari",
+        gemini_api_key: Optional[str] = None,
+    ) -> DocumentResult:
+        """
+        ocr_engine: "qaari" (default, local/private) or "gemini" (cloud, opt-in).
+        Only pages that need OCR use the engine; digital text layers never do.
+        gemini_api_key: per-request key; otherwise GEMINI_API_KEY from env/.env.
+        """
+        if ocr_engine not in OCR_ENGINES:
+            raise ValueError(f"Unknown ocr_engine '{ocr_engine}'. Use one of: {', '.join(OCR_ENGINES)}")
+        gemini_api_key = (gemini_api_key or "").strip() or None
+        if ocr_engine == "gemini" and not (gemini_api_key or GeminiOCREngine.is_configured()):
+            raise ValueError("Gemini OCR requested but no API key was given "
+                             "(enter one on the page, or set GEMINI_API_KEY in the repo-root .env).")
+        # Request-scoped engine: a per-request key must not outlive this call
+        self._gemini = GeminiOCREngine(api_key=gemini_api_key) if ocr_engine == "gemini" else None
+        try:
+            return self._extract(path, progress, ocr_engine)
+        finally:
+            self._gemini = None
+
+    def _extract(self, path: str | Path, progress: Optional[ProgressCallback], ocr_engine: str) -> DocumentResult:
         path = Path(path)
         if not path.exists():
             raise FileNotFoundError(path)
@@ -189,11 +246,11 @@ class DocumentOCRPipeline:
         start = time.time()
 
         if ext == ".pdf":
-            pages = self._extract_pdf(path, log)
+            pages = self._extract_pdf(path, log, ocr_engine)
         elif ext == ".docx":
             pages = self._extract_docx(path)
         else:
-            pages = self._extract_image_file(path, log)
+            pages = self._extract_image_file(path, log, ocr_engine)
 
         return DocumentResult(
             filename=path.name,
@@ -202,11 +259,45 @@ class DocumentOCRPipeline:
             processing_time_seconds=round(time.time() - start, 2),
         )
 
+    def _ocr_page(self, image: Image.Image, page_number: int, ocr_engine: str) -> PageResult:
+        if ocr_engine == "gemini":
+            try:
+                return self.ocr_image_gemini(image, page_number)
+            except GeminiError as e:
+                # Quota / network trouble mid-document: finish locally rather than fail
+                result = self.ocr_image(image, page_number)
+                result.warnings.insert(0, f"Gemini failed ({e}); this page was read with local Qaari")
+                return result
+        return self.ocr_image(image, page_number)
+
+    def ocr_image_gemini(self, image: Image.Image, page_number: int = 1) -> PageResult:
+        """Whole-page OCR via Gemini (cloud). Raises GeminiError on failure."""
+        start = time.time()
+        if self._gemini is None:
+            self._gemini = GeminiOCREngine()
+        text = normalize_urdu_text(self._gemini.extract_page(image))
+        return PageResult(
+            page_number=page_number,
+            method="ocr_gemini",
+            text=text,
+            language=detect_script(text),
+            processing_time_seconds=round(time.time() - start, 2),
+            line_count=text.count("\n") + 1 if text else 0,
+        )
+
     def ocr_image(self, image: Image.Image, page_number: int = 1) -> PageResult:
         """OCR a single page image: segment into lines, batch through Qaari."""
         start = time.time()
-        image = image.convert("RGB")
+        image = _remove_underlines(image.convert("RGB"))
         boxes = segment_lines(image)
+        # Low-resolution scans/photos: enlarge so text lines are ~55 px tall,
+        # the size Qaari reads best (measured on SMEDA pages).
+        if boxes:
+            median_h = sorted(b.height for b in boxes)[len(boxes) // 2]
+            if median_h < 45:
+                scale = 55 / median_h
+                image = image.resize((int(image.width * scale), int(image.height * scale)), Image.LANCZOS)
+                boxes = segment_lines(image)
         warnings: list[str] = []
         if not boxes:
             return PageResult(page_number, "ocr", "", "unknown", round(time.time() - start, 2),
@@ -218,6 +309,7 @@ class DocumentOCRPipeline:
         # Re-join column segments that belong to the same text row
         rows: dict[int, list[str]] = {}
         for box, t in zip(boxes, raw):
+            t = _FOREIGN_SCRIPTS.sub("", t)  # signatures/stamps -> "张三", Greek, etc.
             t = collapse_repeats(normalize_urdu_text(t))
             if t:
                 rows.setdefault(box.row, []).append(t)
@@ -272,7 +364,7 @@ class DocumentOCRPipeline:
         return [_truncate_to_line(t, b.width, b.height) for t, b in zip(out, boxes)]
 
     # ----------------------------------------------------------------- formats
-    def _extract_pdf(self, path: Path, log: ProgressCallback) -> list[PageResult]:
+    def _extract_pdf(self, path: Path, log: ProgressCallback, ocr_engine: str) -> list[PageResult]:
         import pymupdf
 
         results = []
@@ -293,17 +385,17 @@ class DocumentOCRPipeline:
                 log(f"Page {i}/{doc.page_count}: no usable text layer -> OCR")
                 pix = page.get_pixmap(dpi=self.dpi)
                 image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-                results.append(self.ocr_image(image, page_number=i))
+                results.append(self._ocr_page(image, i, ocr_engine))
                 log(f"Page {i}/{doc.page_count}: done in {results[-1].processing_time_seconds}s")
         return results
 
-    def _extract_image_file(self, path: Path, log: ProgressCallback) -> list[PageResult]:
+    def _extract_image_file(self, path: Path, log: ProgressCallback, ocr_engine: str) -> list[PageResult]:
         results = []
         with Image.open(path) as img:
             frames = [f.copy() for f in ImageSequence.Iterator(img)]  # multi-page TIFF
         for i, frame in enumerate(frames, start=1):
             log(f"Image page {i}/{len(frames)} -> OCR")
-            results.append(self.ocr_image(frame, page_number=i))
+            results.append(self._ocr_page(frame, i, ocr_engine))
         return results
 
     def _extract_docx(self, path: Path) -> list[PageResult]:
