@@ -1,0 +1,65 @@
+{
+ "file": "Dangerous Cargoes Act, 1953.pdf",
+ "relative_path": "Criminal Laws/Dangerous Cargoes Act, 1953.pdf",
+ "pages": 5,
+ "how_to": "Open the PDF. For each entry type what the PDF shows (page = the PDF page number, starts_with / ends_with = the first and last words of the section text; ignore footnote numbers). Then set verified to true. Add 'must_contain' strings for anything the parser must not lose (a figure, a date, a bracketed amendment).",
+ "verified_by": "",
+ "verified_on": "",
+ "expected_section_count": null,
+ "sections": [
+  {
+   "section_no": "1",
+   "verified": false,
+   "heading": "",
+   "page": null,
+   "starts_with": "",
+   "ends_with": "",
+   "is_omitted_or_repealed": false,
+   "note": ""
+  },
+  {
+   "section_no": "4",
+   "verified": false,
+   "heading": "",
+   "page": null,
+   "starts_with": "",
+   "ends_with": "",
+   "is_omitted_or_repealed": false,
+   "note": ""
+  },
+  {
+   "section_no": "7",
+   "verified": false,
+   "heading": "",
+   "page": null,
+   "starts_with": "",
+   "ends_with": "",
+   "is_omitted_or_repealed": false,
+   "note": ""
+  },
+  {
+   "section_no": "10",
+   "verified": false,
+   "heading": "",
+   "page": null,
+   "starts_with": "",
+   "ends_with": "",
+   "is_omitted_or_repealed": false,
+   "note": ""
+  }
+ ],
+ "must_contain": [
+  {
+   "section_no": "",
+   "text": ""
+  }
+ ],
+ "footnotes": [
+  {
+   "page": null,
+   "number": null,
+   "starts_with": "",
+   "verified": false
+  }
+ ]
+}

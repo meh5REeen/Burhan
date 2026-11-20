@@ -39,3 +39,13 @@ celerybeat.pid
 # OS-generated files
 .DS_Store
 Thumbs.db
+
+
+/datasets
+
+# Ingestion pipeline outputs (generated, large)
+/data/
+
+#
+/plans
+
