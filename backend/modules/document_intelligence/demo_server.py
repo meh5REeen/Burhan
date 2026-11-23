@@ -23,7 +23,8 @@ STATIC = Path(__file__).parent / "static"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Load the OCR model at startup so the first upload isn't slow
+    # Check the default OCR engine at startup (Tesseract + its language data),
+    # so a missing install fails here, not on the first upload. No GPU model load.
     get_pipeline().warm_up()
     yield
 

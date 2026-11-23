@@ -21,7 +21,7 @@ from .services.ocr_pipeline import SUPPORTED_EXTENSIONS
 
 router = APIRouter(prefix="/api/v1/documents", tags=["Document Intelligence"])
 
-# One GPU, one model: process one document at a time.
+# One document at a time: OCR saturates the CPU (Tesseract ensemble) or GPU (Qaari).
 _gpu_lock = threading.Lock()
 
 
@@ -48,10 +48,11 @@ async def extract(
     file: UploadFile = File(..., description="PDF, image (PNG/JPG/TIFF) or DOCX"),
     force_ocr: bool = Query(False, description="OCR every page even if the PDF has a text layer"),
     max_pages: int = Query(0, ge=0, description="Only process the first N pages (0 = all)"),
-    ocr_engine: Literal["qaari", "gemini"] = Query(
-        "qaari",
-        description="OCR engine for pages that need OCR. 'qaari' = local & private (default). "
-                    "'gemini' = Google cloud, more accurate on Urdu; page images are sent to Google.",
+    ocr_engine: Literal["tesseract", "qaari", "gemini"] = Query(
+        "tesseract",
+        description="OCR engine for pages that need OCR. 'tesseract' = local & private (default). "
+                    "'qaari' = local vision-language model (GPU). "
+                    "'gemini' = Google cloud; page images are sent to Google.",
     ),
     # Header, not query param: keys in URLs end up in logs and browser history
     x_gemini_api_key: Optional[str] = Header(
@@ -80,13 +81,19 @@ async def extract(
 
 @router.get("/health", summary="OCR engine status")
 def health():
-    import torch
     pipeline = get_pipeline()
-    engine = pipeline._engine
+    try:
+        tess = pipeline.tesseract
+        tesseract = {"ready": True, "urdu_model": tess.urdu_model, "tessdata_dir": tess.tessdata_dir,
+                     "languages": sorted(tess.available_languages() & {"eng", "urd_naw", tess.urdu_model})}
+    except RuntimeError as e:
+        tesseract = {"ready": False, "error": str(e)}
+    qaari = pipeline._qaari
     return {
-        "status": "ok",
-        "ocr_model_loaded": bool(engine and engine.is_loaded()),
+        "status": "ok" if tesseract["ready"] else "degraded",
+        "default_engine": "tesseract",
+        "tesseract": tesseract,
+        "qaari_loaded": bool(qaari and qaari.is_loaded()),
         "gemini_available": GeminiOCREngine.is_configured(),
-        "device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
         "supported_types": sorted(SUPPORTED_EXTENSIONS),
     }

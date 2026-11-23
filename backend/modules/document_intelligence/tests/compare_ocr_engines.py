@@ -1,0 +1,168 @@
+"""
+Compare Urdu/English OCR engines on the same pages with the same scoring.
+
+    python -m backend.modules.document_intelligence.tests.compare_ocr_engines
+    python -m backend.modules.document_intelligence.tests.compare_ocr_engines --engines tesseract surya
+
+Engines:
+  pipeline   our full pipeline, default engine (layout.py + Tesseract line ensemble)
+  qaari      our pipeline with the Qaari reader (needs GPU)
+  tesseract  plain whole-page Tesseract CLI with urd_naw+eng (baseline, no segmentation)
+             env TESSERACT_CMD (default: C:\\Program Files\\Tesseract-OCR\\tesseract.exe)
+             env TESSDATA_DIR  (folder containing urd_naw.traineddata; optional)
+  surya      Surya OCR, run in its own Python env (it pins its own library versions)
+             env SURYA_PYTHON  (path to that env's python.exe)
+
+Cases:
+  - repo fixtures:   tests/fixtures/ground_truth.json (SMEDA PDF pages)
+  - local fixtures:  data/document_intelligence/benchmark/local_ground_truth.json
+                     (git-ignored: private documents stay out of the repo)
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+import warnings
+from pathlib import Path
+
+warnings.filterwarnings("ignore")
+
+from PIL import Image
+
+from .benchmark_ocr import DEFAULT_SMEDA_DIR, FIXTURES, render_clip, score
+
+ROOT = Path(__file__).resolve().parents[4]
+LOCAL_DIR = ROOT / "data" / "document_intelligence" / "benchmark"
+RENDER_DIR = LOCAL_DIR / "_rendered"
+SURYA_RUNNER = Path(__file__).with_name("_surya_runner.py")
+
+
+# ------------------------------------------------------------------- cases
+def load_cases(smeda_dir: Path, dpi: int, include_blind: bool = False) -> list[dict]:
+    """Materialise every case as a PNG + reference text (blind cases only on request)."""
+    RENDER_DIR.mkdir(parents=True, exist_ok=True)
+    cases = []
+    for c in json.loads(FIXTURES.read_text(encoding="utf-8")):
+        if c.get("blind") and not include_blind:
+            continue
+        pdf = smeda_dir / c["pdf"]
+        if not pdf.exists():
+            print(f"[skip] {c['id']}: {pdf} not found")
+            continue
+        image, pdf_text = render_clip(pdf, c["page"], c["clip_y"], dpi)
+        png = RENDER_DIR / f"{c['id']}.png"
+        image.save(png)
+        cases.append({"id": c["id"], "png": png,
+                      "ref": pdf_text if c.get("text_from_pdf") else c["text"]})
+
+    local = LOCAL_DIR / "local_ground_truth.json"
+    if local.exists():
+        for c in json.loads(local.read_text(encoding="utf-8")):
+            src = LOCAL_DIR / c["image"]
+            png = RENDER_DIR / f"{c['id']}.png"
+            Image.open(src).convert("RGB").save(png)
+            cases.append({"id": c["id"], "png": png, "ref": c["text"]})
+    return cases
+
+
+# ----------------------------------------------------------------- engines
+def run_pipeline(cases: list[dict], ocr_engine: str) -> dict[str, tuple[str, float]]:
+    from ..services.ocr_pipeline import DocumentOCRPipeline
+    pipeline = DocumentOCRPipeline()
+    pipeline.warm_up(ocr_engine)
+    out = {}
+    for c in cases:
+        t0 = time.time()
+        text = pipeline.ocr_image(Image.open(c["png"]), ocr_engine=ocr_engine).text
+        out[c["id"]] = (text, time.time() - t0)
+    if pipeline._qaari is not None:
+        pipeline._qaari.unload_model()
+    return out
+
+
+def run_tesseract(cases: list[dict], lang: str) -> dict[str, tuple[str, float]]:
+    cmd = os.environ.get("TESSERACT_CMD", r"C:\Program Files\Tesseract-OCR\tesseract.exe")
+    extra = ["--tessdata-dir", os.environ["TESSDATA_DIR"]] if os.environ.get("TESSDATA_DIR") else []
+    out = {}
+    for c in cases:
+        t0 = time.time()
+        # psm 6 = single uniform block of text; good for contract pages
+        proc = subprocess.run([cmd, str(c["png"]), "stdout", "-l", lang, "--psm", "6", *extra],
+                              capture_output=True, text=True, encoding="utf-8")
+        if proc.returncode != 0:
+            raise RuntimeError(f"tesseract failed: {proc.stderr.strip()[:300]}")
+        out[c["id"]] = (proc.stdout.strip(), time.time() - t0)
+    return out
+
+
+def run_surya(cases: list[dict]) -> dict[str, tuple[str, float]]:
+    python = os.environ.get("SURYA_PYTHON")
+    if not python:
+        raise RuntimeError("Set SURYA_PYTHON to the python.exe of the Surya environment")
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    proc = subprocess.run([python, str(SURYA_RUNNER), *[str(c["png"]) for c in cases]],
+                          capture_output=True, text=True, encoding="utf-8", env=env)
+    if proc.returncode != 0:
+        raise RuntimeError(f"surya failed: {proc.stderr.strip()[-800:]}")
+    result = json.loads(proc.stdout.strip().splitlines()[-1])
+    return {c["id"]: (result[str(c["png"])]["text"], result[str(c["png"])]["seconds"]) for c in cases}
+
+
+# -------------------------------------------------------------------- main
+def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(description="Compare OCR engines")
+    ap.add_argument("--engines", nargs="+", default=["pipeline", "tesseract"],
+                    choices=["pipeline", "qaari", "tesseract", "surya"])
+    ap.add_argument("--smeda-dir", type=Path, default=DEFAULT_SMEDA_DIR)
+    ap.add_argument("--dpi", type=int, default=200)
+    ap.add_argument("--tess-lang", default="urd_naw+eng")
+    ap.add_argument("--show", action="store_true", help="Print each engine's text")
+    ap.add_argument("--include-blind", action="store_true",
+                    help="Also score blind test pages (final report only; never for tuning)")
+    args = ap.parse_args()
+
+    cases = load_cases(args.smeda_dir, args.dpi, include_blind=args.include_blind)
+    print(f"{len(cases)} cases: {', '.join(c['id'] for c in cases)}")
+
+    runners = {
+        "tesseract": lambda: run_tesseract(cases, args.tess_lang),
+        "surya": lambda: run_surya(cases),
+        "pipeline": lambda: run_pipeline(cases, "tesseract"),
+        "qaari": lambda: run_pipeline(cases, "qaari"),
+    }
+    results: dict[str, dict] = {}
+    for name in args.engines:
+        print(f"\n### running {name} ...")
+        try:
+            results[name] = runners[name]()
+        except Exception as e:  # keep going so one broken engine doesn't hide the others
+            print(f"[FAIL] {name}: {e}")
+
+    rows, dump = [], {}
+    for name, res in results.items():
+        for c in cases:
+            text, secs = res[c["id"]]
+            s = score(c["ref"], text)
+            rows.append((c["id"], name, s["cer"], s["wer"], secs))
+            dump.setdefault(c["id"], {})[name] = {"text": text, **s, "seconds": round(secs, 1)}
+            if args.show:
+                print(f"\n--- {c['id']} / {name} (CER {s['cer']:.1%}) ---\n{text}")
+
+    print("\n" + "=" * 78)
+    print(f"{'case':34} {'engine':10} {'CER':>8} {'WER':>8} {'time':>8}")
+    for cid, name, cer, wer, secs in rows:
+        print(f"{cid:34} {name:10} {cer:>8.1%} {wer:>8.1%} {secs:>7.1f}s")
+
+    out = LOCAL_DIR / f"compare_{time.strftime('%Y%m%d_%H%M%S')}.json"
+    out.write_text(json.dumps(dump, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"\nFull outputs: {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

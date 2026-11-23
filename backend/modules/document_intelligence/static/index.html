@@ -89,7 +89,7 @@
 <body>
 <main>
   <h1>Document Intelligence: OCR</h1>
-  <p class="sub">Upload a contract (PDF, scan, photo or DOCX) in English, Urdu (Nastaliq) or both. Digital pages are read directly; scanned pages and legacy-font Urdu PDFs go through the Qaari OCR model.</p>
+  <p class="sub">Upload a contract (PDF, scan, photo or DOCX) in English, Urdu (Nastaliq) or both. Digital pages are read directly; scanned pages and legacy-font Urdu PDFs are split into lines and read by the local OCR engine.</p>
 
   <div class="card">
     <div class="upload-row">
@@ -116,7 +116,7 @@
       <label>Max pages <input type="number" id="maxPages" min="0" value="3"> <span style="color:var(--muted)">(0 = all)</span></label>
       <button id="go" disabled>Extract text</button>
     </div>
-    <div class="note" id="geminiNote">Default: local Qaari model; nothing leaves this machine. High-accuracy mode sends page images to Google Gemini.</div>
+    <div class="note" id="geminiNote">Default: local OCR; nothing leaves this machine. High-accuracy mode sends page images to Google Gemini.</div>
     <div class="status" id="status"><div class="spinner"></div><span id="statusText">Processing…</span></div>
     <div class="error" id="error"></div>
   </div>
@@ -144,7 +144,8 @@ $("file").onchange = e => pick(e.target.files[0]);
 $("drop").addEventListener("drop", e => e.dataTransfer.files[0] && pick(e.dataTransfer.files[0]));
 
 const LANG = { english: "English", urdu: "Urdu", mixed: "English + Urdu", unknown: "Unknown" };
-const METHOD = { ocr: ["OCR (Qaari, local)", "b-ocr"], ocr_gemini: ["OCR (Gemini, cloud)", "b-gemini"],
+const METHOD = { ocr_tesseract: ["OCR (local)", "b-ocr"], ocr_qaari: ["OCR (Qaari, local)", "b-ocr"],
+                 ocr_gemini: ["OCR (Gemini, cloud)", "b-gemini"],
                  digital_text: ["Digital text", "b-digital"], docx: ["DOCX text", "b-digital"] };
 
 // The Gemini switch is usable when the server has a key OR one is typed here.
@@ -174,7 +175,7 @@ $("showKey").onclick = () => {
 $("useGemini").onchange = e => {
   $("geminiNote").textContent = e.target.checked
     ? "High-accuracy mode ON: page images will be sent to Google Gemini (cloud). Use only for documents you're allowed to share."
-    : "Default: local Qaari model; nothing leaves this machine. High-accuracy mode sends page images to Google Gemini.";
+    : "Default: local OCR; nothing leaves this machine. High-accuracy mode sends page images to Google Gemini.";
   $("geminiNote").classList.toggle("cloud", e.target.checked);
 };
 const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
@@ -195,7 +196,7 @@ $("go").onclick = async () => {
 
   const fd = new FormData(); fd.append("file", chosen);
   const q = new URLSearchParams({ force_ocr: $("forceOcr").checked, max_pages: $("maxPages").value || 0,
-                                  ocr_engine: $("useGemini").checked ? "gemini" : "qaari" });
+                                  ocr_engine: $("useGemini").checked ? "gemini" : "tesseract" });
   try {
     const headers = {};
     const key = $("geminiKey").value.trim();
@@ -225,7 +226,8 @@ function show(d) {
         <span class="badge ${mClass}">${mLabel}</span>
         <span class="badge b-plain">${LANG[p.language] || p.language}</span>
         <span class="badge b-plain">${p.processing_time_seconds}s</span>
-        <span class="badge b-plain">${p.line_count} lines</span></div>
+        <span class="badge b-plain">${p.line_count} lines</span>
+        ${p.confidence >= 0 ? `<span class="badge b-plain">confidence ${p.confidence}</span>` : ""}</div>
       <pre class="text">${renderText(p.text || "(no text found)")}</pre>
       ${p.warnings.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join("")}
     </div>`;

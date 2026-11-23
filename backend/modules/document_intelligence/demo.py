@@ -43,8 +43,9 @@ def main() -> int:
     ap.add_argument("files", nargs="+", help="PDF / image / DOCX files")
     ap.add_argument("--pages", type=int, default=0, help="Only process the first N pages of PDFs")
     ap.add_argument("--force-ocr", action="store_true", help="OCR even if the PDF has a text layer")
-    ap.add_argument("--engine", choices=["qaari", "gemini"], default="qaari",
-                    help="OCR engine: qaari (local, default) or gemini (cloud, needs GEMINI_API_KEY)")
+    ap.add_argument("--engine", choices=["tesseract", "qaari", "gemini"], default="tesseract",
+                    help="OCR engine: tesseract (local, default), qaari (local VLM, GPU) "
+                         "or gemini (cloud, needs GEMINI_API_KEY)")
     args = ap.parse_args()
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

@@ -27,14 +27,15 @@ def extract_document(
     path: str | Path,
     force_ocr: bool = False,
     progress: Optional[ProgressCallback] = None,
-    ocr_engine: str = "qaari",
+    ocr_engine: str = "tesseract",
     gemini_api_key: Optional[str] = None,
 ) -> DocumentResult:
     """
     Extract English/Urdu text from a PDF, image or DOCX file.
 
-    ocr_engine: "qaari" (default: local, private) or "gemini" (cloud, opt-in;
-    needs GEMINI_API_KEY; page images are sent to Google).
+    ocr_engine: "tesseract" (default: local, private, CPU), "qaari" (local
+    VLM, GPU) or "gemini" (cloud, opt-in; needs a key; page images are sent
+    to Google).
     """
     pipeline = get_pipeline()
     previous = pipeline.force_ocr

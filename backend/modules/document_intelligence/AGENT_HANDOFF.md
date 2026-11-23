@@ -11,7 +11,116 @@ on branch `feature/document-intelligence-ocr`. The old folder `D:\Cyber Job Prep
 working copy, **but its venv (`D:\Cyber Job Prep\.venv`) is still used** to run the code (torch+CUDA
 already installed there). Always run commands from the repo root `D:\burhan\burhan-backend`.
 
-## STATUS (2026-11-18): WORKING OCR MODULE + DEMO
+## STATUS (2026-11-23, later): FINE-TUNED URDU MODEL `urd_legal` (CURRENT)
+
+`training/` fine-tunes urd_naw for Pakistani legal documents. Default Urdu model is now
+`urd_legal` when `data/document_intelligence/tessdata/urd_legal.traineddata` exists
+(falls back to urd_naw). Override: OCR_URDU_MODEL / OCR_TESSDATA_DIR.
+
+Pipeline (each step a module in training/):
+1. `build_corpus.py`: 85,626 lines = Urdu legal corpus (first 20 MB of HF
+   cheemasohail/Urdu-Legal_ner_corpora, downloaded with user permission) + 12k
+   number-dense template lines; lines overlapping eval references dropped.
+2. `starter.py`: urd_naw charset + `% & B J Q V X q w` (urd_naw lacked `%`, so "50%"
+   was impossible). Built by hand because combine_lang_model / unicharset_extractor /
+   set_unicharset_properties / text2image all crash in this Tesseract build
+   (0xC0000139). Verified: urd_naw's lstm-recoder is an identity map (4+184*9 bytes).
+3. `render_lines.py`: Pillow + libraqm shaping (FriBiDi DLL borrowed from the
+   Tesseract folder); fonts Jameel Noori Nastaleeq (user-supplied, 60%), Noto Nastaliq
+   Urdu, Gulzar; scan degradations. LABELS ARE IN VISUAL ORDER WITH MIRRORED BRACKETS
+   (`bidi.py`): urd_naw's raw output matched logical-order labels at 81% CER,
+   bidi-visual at 28% -- training on logical order would teach the reverse.
+   List files MUST have LF endings (CRLF -> "Deserialize header failed").
+4. `train.py`: lstmtraining --continue_from urd_naw.lstm --old_traineddata (maps 184->193
+   codes). Run 1: 6k it; run 2: 14k it (= chosen model); run 3: +template/short lines
+   to 22k it (worse on real pages -> rejected).
+
+Results (CER, pipeline end-to-end; references hand-transcribed):
+| page | urd_naw | urd_legal |
+|---|---|---|
+| user contract (Jameel Noori, numbers) | 9.7% | **3.5%** |
+| user notice (low-res scan) | 15.5% | **11.8%** |
+| SMEDA intro | 7.1% | **6.5%** |
+| SMEDA rent notice | 8.2% | **7.0%** |
+| SMEDA non-compete parties (template) | 14.9% | **12.5%** |
+| SMEDA confidentiality (BLIND, scored once) | **9.7%** | 10.0% |
+| average (6 Urdu pages) | 10.9% | **8.6%** |
+Digits now mostly right (`187`, `1995-96`, `14`, `6`, `(1)`); `%` learned in training text but
+not yet reliable on real pages. Known weakness: extra spaces inside words at
+non-joining letters (`کا روبار`), which raises WER on some pages.
+
+Also added this round (ocr/layout.py): short one-word lines (`یا`, `اور`) are kept
+(they were silently dropped); short lines no longer split by a dip in their ink profile
+(straddle test); dotted/dashed fill-in blanks are whitened before reading
+(`blank_field` flag) -- non-compete page 17.6% -> 12.5%. Synthetic segmentation test
+still 290/290. Unreadable edge fragments skipped with a warning.
+
+Next ideas: word-spacing post-processing; more real ground truth (esp. scans);
+train with more fonts / real line images; letter-spaced Latin (`S o l e`).
+
+## STATUS (2026-11-23): REBUILT SEGMENTATION + TESSERACT ENSEMBLE
+
+Qaari results were not good enough, so the OCR core was rebuilt and every
+component chosen by measurement. Default engine is now `tesseract` (local, CPU,
+no GPU/model load). Qaari remains as `ocr_engine="qaari"`; Gemini stays opt-in.
+
+**1. Line segmentation -- `ocr/layout.py` (rewritten).** Connected-component based:
+adaptive binarisation; removal of horizontal+vertical rules; text height measured
+from the page (all thresholds relative -> resolution-independent); deskew; graphics
+(logos/signatures) separated; line cores from letter bodies, merged lines split at
+the deepest valley; every component (each nuqta) assigned to exactly one line;
+crops contain only their own line's ink (faint pixels go to the nearest component).
+- Old segmenter failed silently (English page with a frame collapsed to 1 line after
+  upscaling). Fixed by design (relative thresholds + rule removal).
+- Ambiguous dots (within reach of two lines): score = distance to line centre +
+  distance to nearest stroke (equal weights). Chosen on 695 marks with pixel ground
+  truth: 98.9% held-out-page accuracy (centre only 97.8%, stroke 96.8%, dense band
+  93.5%, column-aligned directional 92.5%).
+- **Measured** (`tests/eval_segmentation.py`, 12 synthetic pages, 290 lines, pixel
+  ground truth incl. tight leading 1.45x, skew +-3 deg, low-res+blur+JPEG, uneven
+  light, borders/underlines): **0 merges, 0 splits, 0 missed, 0 spurious, exact
+  row counts; worst-case purity 0.989, coverage 0.978**. Regression test:
+  `tests/test_layout.py`.
+- Synthetic pages: `tests/synth_pages.py` (PyMuPDF+HarfBuzz, OFL fonts Noto
+  Nastaliq Urdu + Gulzar in `data/document_intelligence/fonts/`). NOTE: PyMuPDF
+  drops a mark on ک in some joins, so these pages are valid for SEGMENTATION
+  tests only, not recognition.
+
+**2. Line reader -- `ocr/tesseract_engine.py`.** English lines: Tesseract `eng`.
+Urdu lines: Tesseract `urd_naw` (Nastaliq fine-tune, in tessdata) run at 8 text
+sizes x 2 PSMs, per line the reading with highest mean word confidence (Tesseract
+swings 18%->77% CER between sizes; best size differs per line). Mixed lines: confident
+Latin words from `eng` spliced in by position (bidi-composed). Brackets un-mirrored
+(Tesseract RTL bug). Routing by confidence (no neural model).
+- Tried and rejected (measured): standard `urd` model (worse; mixing it into the
+  ensemble also worse), `urd_naw+eng` combined (Latin junk), binarising before
+  Tesseract (worse), DPI hint (no effect), splicing digits from `eng` into Urdu
+  lines (eng can't find digits in Urdu-dominant lines), RapidOCR/PP-OCR English
+  (drops spaces; module removed), Surya 0.24 (now a VLM needing vLLM/llama.cpp server
+  -- not set up).
+
+**3. End-to-end** (`tests/compare_ocr_engines.py --engines pipeline tesseract`), CER:
+| page | new pipeline | plain Tesseract | old Qaari pipeline |
+|---|---|---|---|
+| English SMEDA page (OCR forced) | **0.1%** | 0.1% | 65.6% |
+| SMEDA Urdu (legacy-font PDF) | **7.8%** | 63.5% | 27.2% |
+| User's typed contract (image) | **10.0%** | 47.0% | 26.6% |
+| User's university notice (low-res scan) | **15.5%** | 73.2% | 44.2% |
+Speed: ~3-10 s/page on CPU (8 parallel Tesseract processes).
+
+Ground truth: `tests/fixtures/ground_truth.json` (SMEDA, in repo) +
+`data/document_intelligence/benchmark/local_ground_truth.json` (user's private
+images, git-ignored). Tesseract: v5.5.3 at `C:\Program Files\Tesseract-OCR`, with
+`eng`, `urd`, `urd_naw` (urd_naw from tessdata_contrib).
+
+**Remaining Urdu errors** (not near-perfect yet): digits inside Urdu lines
+(`6`->`ہ`, `14`->`ا`, `50%`->`0`), `قی` dropped (`فریقین`->`فریین`), `ئ`->`ت`, `ہ`->`ب`,
+word-joining (WER >> CER). Paths forward: (a) fine-tune urd_naw on Pakistani legal
+fonts (Jameel Noori Nastaleeq) incl. digits, via tesstrain/WSL with correctly shaped
+synthetic lines; (b) benchmark Gemini on the same crops (needs key); (c) Surya 2.5
+via llama.cpp; (d) more hand-transcribed ground truth pages.
+
+## STATUS (2026-11-18): WORKING OCR MODULE + DEMO (superseded by the section above)
 
 See **DEMO.md** for how to run and present it. Entry point: `service.extract_document(path)`.
 

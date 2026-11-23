@@ -6,114 +6,62 @@ Document OCR pipeline: any document in, clean text out.
     print(result.full_text)
 
 Routing per page:
-  - PDF page with a trustworthy text layer  -> PyMuPDF text (instant)
-  - PDF page with junk / no text (scans, legacy Urdu fonts) -> render -> OCR
-  - Images (PNG/JPG/TIFF/...)              -> OCR
+  - PDF page with a trustworthy text layer  -> PyMuPDF text (instant, exact)
+  - PDF page with junk / no text (scans, legacy InPage-style Urdu fonts),
+    images (PNG/JPG/TIFF/...)               -> OCR
   - DOCX                                    -> XML text extraction
 
-OCR = line segmentation + batched Qaari (Qwen2-VL-2B + Urdu LoRA), which
-reads English, Urdu Nastaliq and mixed lines.
+OCR (default, local):
+  1. ocr/layout.py      line segmentation -- measured on 290 synthetic lines
+                        with pixel ground truth: 0 merges/splits/misses.
+  2. ocr/tesseract_engine.py
+                        English lines: Tesseract `eng`        (CER ~0.1-0.2%)
+                        Urdu lines:    Tesseract `urd_naw`, multi-size
+                                       ensemble by confidence (CER ~8-16%)
+Other engines: "qaari" (local VLM, GPU; measured worse), "gemini" (cloud, opt-in).
 """
+
+from __future__ import annotations
 
 import re
 import time
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
 from PIL import Image, ImageSequence
 
 from ..ocr.gemini_engine import GeminiError, GeminiOCREngine
-from ..ocr.layout import segment_lines
+from ..ocr.layout import PageLayout, analyze_page
 from ..ocr.text_extractor import extract_docx_text, is_usable_text
 from ..utils.urdu_utils import detect_script, normalize_urdu_text
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
 SUPPORTED_EXTENSIONS = IMAGE_EXTENSIONS | {".pdf", ".docx"}
-OCR_ENGINES = ("qaari", "gemini")
+OCR_ENGINES = ("tesseract", "qaari", "gemini")
+DEFAULT_OCR_ENGINE = "tesseract"
 
 ProgressCallback = Callable[[str], None]
 
-# Qwen2-VL sometimes answers a logo/picture crop with bounding boxes: "(103,125),(896,874)"
-_BOX_COORDS = re.compile(r"\(\s*\d+\s*,\s*\d+\s*\)\s*,?\s*\(\s*\d+\s*,\s*\d+\s*\)")
-_MIN_CROP_HEIGHT = 44
-# Scripts that never occur in Pakistani contracts; the model emits them for
+# Scripts that never occur in Pakistani contracts; VLMs emit them for
 # signatures, seals and noise (e.g. a signature read as "张三").
 _FOREIGN_SCRIPTS = re.compile(
     r"[Ͱ-ϿЀ-ӿ֐-׿ऀ-෿฀-࿿"
     r"ᄀ-ᇿ぀-ヿ㐀-䶿一-鿿가-힯]+"
 )
+_ALNUM = re.compile(r"[0-9A-Za-z؀-ۿݐ-ݿ]")
+# Qwen2-VL sometimes answers a logo/picture crop with bounding boxes: "(103,125),(896,874)"
+_BOX_COORDS = re.compile(r"\(\s*\d+\s*,\s*\d+\s*\)\s*,?\s*\(\s*\d+\s*,\s*\d+\s*\)")
 
-
-_CHATTY_PREFIX = re.compile(
-    r"^\s*(the\s+)?text\s+in\s+(the|this)\s+image\s+(is|says|reads)?\s*:?\s*", re.IGNORECASE
-)
-
-
-def _clean_chatty(text: str) -> str:
-    """Strip 'The text in the image is: "..."' wrappers from base-model answers."""
-    stripped = _CHATTY_PREFIX.sub("", text, count=1)
-    if stripped != text:
-        stripped = stripped.strip().strip('"“”').rstrip(".").strip()
-    return stripped
-
-
-# Average glyph width as a fraction of text-line height, measured on SMEDA
-# pages: Latin ~0.48, Nastaliq (compact, stacked) ~0.22.
-_GLYPH_WIDTH_RATIO = {"english": 0.48, "urdu": 0.22, "mixed": 0.30}
-
-
-def _truncate_to_line(text: str, width_px: int, height_px: int, slack: float = 1.15) -> str:
-    """
-    Cut output that is longer than the line could physically hold. Stops the
-    model from "finishing the sentence" beyond the edge of the line.
-    """
-    ratio = _GLYPH_WIDTH_RATIO.get(detect_script(text), 0.22)
-    max_chars = int(slack * width_px / max(1.0, ratio * height_px)) + 5
-    if len(text) <= max_chars:
-        return text
-    cut = text[:max_chars]
-    return cut[: cut.rfind(" ")] if " " in cut else cut
-
-
-def _remove_underlines(image: Image.Image) -> Image.Image:
-    """
-    Erase long thin horizontal rules (underlined headings like "فریق اول:",
-    form lines, table borders). The OCR model reads underlined Nastaliq
-    badly and tends to invent text for those lines.
-    """
-    import cv2
-    import numpy as np
-
-    gray = np.asarray(image.convert("L"))
-    ink = (gray < 160).astype(np.uint8) * 255
-    # A rule is a horizontal run much longer than any letter stroke
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(40, image.width // 25), 1))
-    rules = cv2.morphologyEx(ink, cv2.MORPH_OPEN, kernel)
-    if not rules.any():
-        return image
-    # Thicken slightly to cover anti-aliased edges, then paint white
-    rules = cv2.dilate(rules, np.ones((3, 1), np.uint8))
-    out = np.asarray(image).copy()
-    out[rules > 0] = 255
-    return Image.fromarray(out)
-
-
-def _upscale_small(crop: Image.Image) -> Image.Image:
-    """Small print (headers, footers) reads far better when enlarged first."""
-    if crop.height >= _MIN_CROP_HEIGHT:
-        return crop
-    scale = _MIN_CROP_HEIGHT / max(1, crop.height)
-    return crop.resize((int(crop.width * scale), _MIN_CROP_HEIGHT), Image.LANCZOS)
+LOW_CONFIDENCE = 40.0   # Tesseract mean word confidence below this -> warn
+UNREADABLE_FRAGMENT = 30.0  # orphan-mark segments below this confidence are skipped
 
 
 def collapse_repeats(text: str, max_n: int = 40) -> str:
     """
-    Remove generation loops, keeping the phrase once:
+    Remove VLM generation loops, keeping the phrase once:
       - short phrases (1-3 words) repeated 3+ times in a row
-        ("456 ہی ٹون 456 ہی ٹون 456 ..." -> once)
       - longer phrases (4+ words) repeated 2+ times in a row
-        (the model re-reading a whole line)
     Normal Urdu repeats like "کے ... کے" are never consecutive phrases, so are kept.
     """
     words = text.split()
@@ -140,12 +88,14 @@ def collapse_repeats(text: str, max_n: int = 40) -> str:
 @dataclass
 class PageResult:
     page_number: int
-    method: str                 # "digital_text" | "ocr" (Qaari) | "ocr_gemini" | "docx"
+    method: str                 # "digital_text" | "ocr_tesseract" | "ocr_qaari" | "ocr_gemini" | "docx"
     text: str
     language: str               # "english" | "urdu" | "mixed" | "unknown"
     processing_time_seconds: float
     line_count: int = 0
     warnings: list[str] = field(default_factory=list)
+    confidence: float = -1.0    # mean OCR confidence 0-100 (Tesseract only; -1 = n/a)
+    diagnostics: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -161,9 +111,7 @@ class DocumentResult:
 
     @property
     def full_text(self) -> str:
-        return "\n\n".join(
-            f"--- Page {p.page_number} ---\n{p.text}" for p in self.pages
-        )
+        return "\n\n".join(f"--- Page {p.page_number} ---\n{p.text}" for p in self.pages)
 
     @property
     def language(self) -> str:
@@ -178,45 +126,51 @@ class DocumentResult:
 class DocumentOCRPipeline:
     """Extract text from PDF / image / DOCX documents in English and Urdu."""
 
-    def __init__(
-        self,
-        dpi: int = 200,
-        batch_size: int = 6,
-        force_ocr: bool = False,
-        engine=None,
-    ):
+    def __init__(self, dpi: int = 200, force_ocr: bool = False, batch_size: int = 6):
         self.dpi = dpi
-        self.batch_size = batch_size
         self.force_ocr = force_ocr
-        self._engine = engine
-        self._gemini = None
+        self.batch_size = batch_size
+        self._tesseract = None
+        self._qaari = None
+        self._gemini: Optional[GeminiOCREngine] = None
 
-    # ------------------------------------------------------------------ engine
+    # ----------------------------------------------------------------- engines
     @property
-    def engine(self):
-        """Qaari engine, created lazily so digital-only docs never load the model."""
-        if self._engine is None:
-            from ..ocr.qaari_engine import QaariOCREngine
-            self._engine = QaariOCREngine(max_pixels=512 * 28 * 28)
-        if not self._engine.is_loaded():
-            self._engine.load_model()
-        return self._engine
+    def tesseract(self):
+        if self._tesseract is None:
+            from ..ocr.tesseract_engine import TesseractLineReader
+            self._tesseract = TesseractLineReader()
+        return self._tesseract
 
-    def warm_up(self) -> None:
-        """Load the OCR model ahead of the first request."""
-        _ = self.engine
+    @property
+    def qaari(self):
+        """Qaari VLM (optional engine), loaded lazily: needs a GPU and ~4.5 GB."""
+        if self._qaari is None:
+            from ..ocr.qaari_engine import QaariOCREngine
+            self._qaari = QaariOCREngine(max_pixels=512 * 28 * 28)
+        if not self._qaari.is_loaded():
+            self._qaari.load_model()
+        return self._qaari
+
+    def warm_up(self, ocr_engine: str = DEFAULT_OCR_ENGINE) -> None:
+        """Check / load the OCR engine ahead of the first request."""
+        if ocr_engine == "qaari":
+            _ = self.qaari
+        else:
+            _ = self.tesseract
 
     # ------------------------------------------------------------------ public
     def extract(
         self,
         path: str | Path,
         progress: Optional[ProgressCallback] = None,
-        ocr_engine: str = "qaari",
+        ocr_engine: str = DEFAULT_OCR_ENGINE,
         gemini_api_key: Optional[str] = None,
     ) -> DocumentResult:
         """
-        ocr_engine: "qaari" (default, local/private) or "gemini" (cloud, opt-in).
-        Only pages that need OCR use the engine; digital text layers never do.
+        ocr_engine: "tesseract" (default, local), "qaari" (local VLM) or
+        "gemini" (cloud, opt-in). Only pages that need OCR use the engine;
+        digital text layers never do.
         gemini_api_key: per-request key; otherwise GEMINI_API_KEY from env/.env.
         """
         if ocr_engine not in OCR_ENGINES:
@@ -228,47 +182,116 @@ class DocumentOCRPipeline:
         # Request-scoped engine: a per-request key must not outlive this call
         self._gemini = GeminiOCREngine(api_key=gemini_api_key) if ocr_engine == "gemini" else None
         try:
-            return self._extract(path, progress, ocr_engine)
+            return self._extract(Path(path), progress, ocr_engine)
         finally:
             self._gemini = None
 
-    def _extract(self, path: str | Path, progress: Optional[ProgressCallback], ocr_engine: str) -> DocumentResult:
-        path = Path(path)
-        if not path.exists():
-            raise FileNotFoundError(path)
-        ext = path.suffix.lower()
-        if ext not in SUPPORTED_EXTENSIONS:
-            raise ValueError(
-                f"Unsupported file type '{ext}'. Supported: {', '.join(sorted(SUPPORTED_EXTENSIONS))}"
-            )
-
-        log = progress or (lambda msg: None)
+    def ocr_image(self, image: Image.Image, page_number: int = 1,
+                  ocr_engine: str = DEFAULT_OCR_ENGINE) -> PageResult:
+        """OCR one page image with a local engine (segmentation + line reading)."""
         start = time.time()
-
-        if ext == ".pdf":
-            pages = self._extract_pdf(path, log, ocr_engine)
-        elif ext == ".docx":
-            pages = self._extract_docx(path)
+        layout = analyze_page(image.convert("RGB"))
+        if not layout.lines:
+            return PageResult(page_number, f"ocr_{ocr_engine}", "", "unknown",
+                              round(time.time() - start, 2),
+                              warnings=["No text lines detected on page"], diagnostics=layout.diagnostics)
+        if ocr_engine == "qaari":
+            texts, confs, scripts = self._read_qaari(layout)
         else:
-            pages = self._extract_image_file(path, log, ocr_engine)
+            texts, confs, scripts = self._read_tesseract(layout)
+        return self._assemble(layout, texts, confs, scripts, page_number, f"ocr_{ocr_engine}", start)
 
-        return DocumentResult(
-            filename=path.name,
-            file_type=ext.lstrip("."),
-            pages=pages,
+    # -------------------------------------------------------------- readers
+    def _read_tesseract(self, layout: PageLayout):
+        readings = self.tesseract.read_lines([ln.image for ln in layout.lines], layout.text_height)
+        return ([r.text for r in readings], [r.confidence for r in readings], [r.script for r in readings])
+
+    def _read_qaari(self, layout: PageLayout):
+        """Qaari for Urdu/mixed lines, base Qwen2-VL (LoRA off) for Latin lines."""
+        engine = self.qaari
+        scale = max(1.0, 24.0 / max(1.0, layout.text_height))
+        crops = [ln.image if scale == 1.0 else
+                 ln.image.resize((int(ln.image.width * scale), int(ln.image.height * scale)), Image.LANCZOS)
+                 for ln in layout.lines]
+        is_urdu = engine.detect_urdu_script(crops)
+        texts = [""] * len(crops)
+        u_idx = [i for i, u in enumerate(is_urdu) if u]
+        e_idx = [i for i, u in enumerate(is_urdu) if not u]
+        for i, t in zip(u_idx, engine.ocr_images([crops[i] for i in u_idx], language_hint="mixed",
+                                                 batch_size=self.batch_size)):
+            texts[i] = collapse_repeats(_BOX_COORDS.sub("", t).strip())
+        for i, t in zip(e_idx, engine.ocr_images([crops[i] for i in e_idx], prompt=engine.ENGLISH_LINE_PROMPT,
+                                                 use_adapter=False, batch_size=self.batch_size)):
+            texts[i] = collapse_repeats(_BOX_COORDS.sub("", t).strip())
+        scripts = ["urdu" if u else "english" for u in is_urdu]
+        return texts, [-1.0] * len(texts), scripts
+
+    # ------------------------------------------------------------- assembly
+    def _assemble(self, layout: PageLayout, texts, confs, scripts, page_number, method, start) -> PageResult:
+        rows: dict[int, list[tuple[int, str, str]]] = {}
+        dropped_marks, fragments, low_rows = 0, 0, []
+        weighted, weight = 0.0, 0
+        for ln, t, conf, script in zip(layout.lines, texts, confs, scripts):
+            t = normalize_urdu_text(_FOREIGN_SCRIPTS.sub("", t or ""))
+            n_alnum = len(_ALNUM.findall(t))
+            # Logos, signature strokes, stamp fragments: at most one character,
+            # read with low confidence -> not text.
+            if n_alnum <= 1 and (conf < 60):
+                if t:
+                    dropped_marks += 1
+                continue
+            # Marks the segmenter could not attach to any proper line (e.g. text
+            # cut by the page/crop edge) that the reader cannot read either:
+            # measured confidence 11-14 on such fragments vs >= 21 on real lines.
+            if "orphan_marks" in ln.flags and 0 <= conf < UNREADABLE_FRAGMENT:
+                fragments += 1
+                continue
+            if conf >= 0:
+                weighted += conf * n_alnum
+                weight += n_alnum
+                if conf < LOW_CONFIDENCE and n_alnum >= 6:
+                    low_rows.append(ln.row + 1)
+            rows.setdefault(ln.row, []).append((ln.segment, t, script))
+
+        lines = []
+        for _, parts in sorted(rows.items()):
+            parts.sort(key=lambda p: p[0])                    # segments are right-to-left
+            if all(s == "english" for _, _, s in parts):
+                parts = parts[::-1]                           # English row: left-to-right
+            lines.append("    ".join(t for _, t, _ in parts))
+        text = "\n".join(lines)
+
+        warnings = []
+        if fragments:
+            warnings.append(f"{fragments} unreadable fragment(s) skipped (marks not on any text line, "
+                            f"e.g. text cut at the page edge)")
+        if low_rows:
+            warnings.append(f"Low OCR confidence on line(s) {', '.join(map(str, sorted(set(low_rows))))}; "
+                            f"check these against the original")
+        diagnostics = dict(layout.diagnostics, ignored_marks=dropped_marks, unreadable_fragments=fragments)
+        return PageResult(
+            page_number=page_number,
+            method=method,
+            text=text,
+            language=detect_script(text),
             processing_time_seconds=round(time.time() - start, 2),
+            line_count=len(lines),
+            warnings=warnings,
+            confidence=round(weighted / weight, 1) if weight else -1.0,
+            diagnostics=diagnostics,
         )
 
+    # ------------------------------------------------------------- internals
     def _ocr_page(self, image: Image.Image, page_number: int, ocr_engine: str) -> PageResult:
         if ocr_engine == "gemini":
             try:
                 return self.ocr_image_gemini(image, page_number)
             except GeminiError as e:
                 # Quota / network trouble mid-document: finish locally rather than fail
-                result = self.ocr_image(image, page_number)
-                result.warnings.insert(0, f"Gemini failed ({e}); this page was read with local Qaari")
+                result = self.ocr_image(image, page_number, DEFAULT_OCR_ENGINE)
+                result.warnings.insert(0, f"Gemini failed ({e}); this page was read with the local engine")
                 return result
-        return self.ocr_image(image, page_number)
+        return self.ocr_image(image, page_number, ocr_engine)
 
     def ocr_image_gemini(self, image: Image.Image, page_number: int = 1) -> PageResult:
         """Whole-page OCR via Gemini (cloud). Raises GeminiError on failure."""
@@ -285,85 +308,23 @@ class DocumentOCRPipeline:
             line_count=text.count("\n") + 1 if text else 0,
         )
 
-    def ocr_image(self, image: Image.Image, page_number: int = 1) -> PageResult:
-        """OCR a single page image: segment into lines, batch through Qaari."""
+    def _extract(self, path: Path, progress: Optional[ProgressCallback], ocr_engine: str) -> DocumentResult:
+        if not path.exists():
+            raise FileNotFoundError(path)
+        ext = path.suffix.lower()
+        if ext not in SUPPORTED_EXTENSIONS:
+            raise ValueError(f"Unsupported file type '{ext}'. Supported: {', '.join(sorted(SUPPORTED_EXTENSIONS))}")
+        log = progress or (lambda msg: None)
         start = time.time()
-        image = _remove_underlines(image.convert("RGB"))
-        boxes = segment_lines(image)
-        # Low-resolution scans/photos: enlarge so text lines are ~55 px tall,
-        # the size Qaari reads best (measured on SMEDA pages).
-        if boxes:
-            median_h = sorted(b.height for b in boxes)[len(boxes) // 2]
-            if median_h < 45:
-                scale = 55 / median_h
-                image = image.resize((int(image.width * scale), int(image.height * scale)), Image.LANCZOS)
-                boxes = segment_lines(image)
-        warnings: list[str] = []
-        if not boxes:
-            return PageResult(page_number, "ocr", "", "unknown", round(time.time() - start, 2),
-                              warnings=["No text lines detected on page"])
+        if ext == ".pdf":
+            pages = self._extract_pdf(path, log, ocr_engine)
+        elif ext == ".docx":
+            pages = self._extract_docx(path)
+        else:
+            pages = self._extract_image_file(path, log, ocr_engine)
+        return DocumentResult(filename=path.name, file_type=ext.lstrip("."), pages=pages,
+                              processing_time_seconds=round(time.time() - start, 2))
 
-        crops = [_upscale_small(b.crop(image)) for b in boxes]
-        raw = self._ocr_crops(crops, boxes)
-
-        # Re-join column segments that belong to the same text row
-        rows: dict[int, list[str]] = {}
-        for box, t in zip(boxes, raw):
-            t = _FOREIGN_SCRIPTS.sub("", t)  # signatures/stamps -> "张三", Greek, etc.
-            t = collapse_repeats(normalize_urdu_text(t))
-            if t:
-                rows.setdefault(box.row, []).append(t)
-        lines = ["    ".join(parts) for _, parts in sorted(rows.items())]
-        text = "\n".join(lines)
-        n_rows = len({b.row for b in boxes})
-        if len(lines) < n_rows * 0.5:
-            warnings.append("Many detected lines produced no text; check scan quality")
-
-        return PageResult(
-            page_number=page_number,
-            method="ocr",
-            text=text,
-            language=detect_script(text),
-            processing_time_seconds=round(time.time() - start, 2),
-            line_count=len(lines),
-            warnings=warnings,
-        )
-
-    def _ocr_crops(self, crops: list[Image.Image], boxes: list) -> list[str]:
-        """
-        Route each line crop to the right reader:
-          - Urdu / mixed lines -> Qaari (Urdu LoRA on)
-          - Latin-only lines   -> base Qwen2-VL (LoRA off). The Urdu fine-tune
-            tends to keep "writing" past the end of English lines.
-        """
-        engine = self.engine
-        is_urdu = engine.detect_urdu_script(crops)
-        out = [""] * len(crops)
-
-        urdu_idx = [i for i, u in enumerate(is_urdu) if u]
-        latin_idx = [i for i, u in enumerate(is_urdu) if not u]
-
-        texts = engine.ocr_images([crops[i] for i in urdu_idx], language_hint="mixed",
-                                  batch_size=self.batch_size)
-        for i, t in zip(urdu_idx, texts):
-            out[i] = _BOX_COORDS.sub("", t).strip()
-
-        texts = engine.ocr_images([crops[i] for i in latin_idx], prompt=engine.ENGLISH_LINE_PROMPT,
-                                  use_adapter=False, batch_size=self.batch_size)
-        retry = []
-        for i, t in zip(latin_idx, texts):
-            out[i] = _clean_chatty(_BOX_COORDS.sub("", t).strip())
-            if not out[i]:
-                retry.append(i)
-
-        # Base model answered with coordinates / nothing: let Qaari try
-        for i, t in zip(retry, engine.ocr_images([crops[i] for i in retry], language_hint="mixed")):
-            out[i] = _BOX_COORDS.sub("", t).strip()
-
-        # Length cap for every line, by the script actually read
-        return [_truncate_to_line(t, b.width, b.height) for t, b in zip(out, boxes)]
-
-    # ----------------------------------------------------------------- formats
     def _extract_pdf(self, path: Path, log: ProgressCallback, ocr_engine: str) -> list[PageResult]:
         import pymupdf
 
@@ -378,10 +339,8 @@ class DocumentOCRPipeline:
                     log(f"Page {i}/{doc.page_count}: digital text layer")
                     clean = normalize_urdu_text(text)
                     results.append(PageResult(i, "digital_text", clean, detect_script(clean),
-                                              round(time.time() - t0, 2),
-                                              line_count=clean.count("\n") + 1))
+                                              round(time.time() - t0, 2), line_count=clean.count("\n") + 1))
                     continue
-
                 log(f"Page {i}/{doc.page_count}: no usable text layer -> OCR")
                 pix = page.get_pixmap(dpi=self.dpi)
                 image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
@@ -390,9 +349,9 @@ class DocumentOCRPipeline:
         return results
 
     def _extract_image_file(self, path: Path, log: ProgressCallback, ocr_engine: str) -> list[PageResult]:
-        results = []
         with Image.open(path) as img:
-            frames = [f.copy() for f in ImageSequence.Iterator(img)]  # multi-page TIFF
+            frames = [f.convert("RGB") for f in ImageSequence.Iterator(img)]  # multi-page TIFF
+        results = []
         for i, frame in enumerate(frames, start=1):
             log(f"Image page {i}/{len(frames)} -> OCR")
             results.append(self._ocr_page(frame, i, ocr_engine))
