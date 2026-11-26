@@ -39,6 +39,7 @@ from ..utils.urdu_utils import detect_script, normalize_urdu_text
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
 SUPPORTED_EXTENSIONS = IMAGE_EXTENSIONS | {".pdf", ".docx"}
 OCR_ENGINES = ("tesseract", "qaari", "gemini")
+LANGUAGES = ("auto", "english", "urdu")
 DEFAULT_OCR_ENGINE = "tesseract"
 
 ProgressCallback = Callable[[str], None]
@@ -133,6 +134,7 @@ class DocumentOCRPipeline:
         self._tesseract = None
         self._qaari = None
         self._gemini: Optional[GeminiOCREngine] = None
+        self._language = "auto"  # request-scoped, set by extract()
 
     # ----------------------------------------------------------------- engines
     @property
@@ -166,15 +168,22 @@ class DocumentOCRPipeline:
         progress: Optional[ProgressCallback] = None,
         ocr_engine: str = DEFAULT_OCR_ENGINE,
         gemini_api_key: Optional[str] = None,
+        language: str = "auto",
     ) -> DocumentResult:
         """
         ocr_engine: "tesseract" (default, local), "qaari" (local VLM) or
         "gemini" (cloud, opt-in). Only pages that need OCR use the engine;
         digital text layers never do.
         gemini_api_key: per-request key; otherwise GEMINI_API_KEY from env/.env.
+        language: "auto" (route each line; best for mixed documents), "english"
+        or "urdu" (every line to that reader). Local engines only; Gemini reads
+        whole pages in any language.
         """
         if ocr_engine not in OCR_ENGINES:
             raise ValueError(f"Unknown ocr_engine '{ocr_engine}'. Use one of: {', '.join(OCR_ENGINES)}")
+        if language not in LANGUAGES:
+            raise ValueError(f"Unknown language '{language}'. Use one of: {', '.join(LANGUAGES)}")
+        self._language = language
         gemini_api_key = (gemini_api_key or "").strip() or None
         if ocr_engine == "gemini" and not (gemini_api_key or GeminiOCREngine.is_configured()):
             raise ValueError("Gemini OCR requested but no API key was given "
@@ -185,10 +194,12 @@ class DocumentOCRPipeline:
             return self._extract(Path(path), progress, ocr_engine)
         finally:
             self._gemini = None
+            self._language = "auto"
 
     def ocr_image(self, image: Image.Image, page_number: int = 1,
-                  ocr_engine: str = DEFAULT_OCR_ENGINE) -> PageResult:
+                  ocr_engine: str = DEFAULT_OCR_ENGINE, language: Optional[str] = None) -> PageResult:
         """OCR one page image with a local engine (segmentation + line reading)."""
+        language = language or self._language
         start = time.time()
         layout = analyze_page(image.convert("RGB"))
         if not layout.lines:
@@ -196,24 +207,29 @@ class DocumentOCRPipeline:
                               round(time.time() - start, 2),
                               warnings=["No text lines detected on page"], diagnostics=layout.diagnostics)
         if ocr_engine == "qaari":
-            texts, confs, scripts = self._read_qaari(layout)
+            texts, confs, scripts = self._read_qaari(layout, language)
         else:
-            texts, confs, scripts = self._read_tesseract(layout)
-        return self._assemble(layout, texts, confs, scripts, page_number, f"ocr_{ocr_engine}", start)
+            texts, confs, scripts = self._read_tesseract(layout, language)
+        result = self._assemble(layout, texts, confs, scripts, page_number, f"ocr_{ocr_engine}", start)
+        result.diagnostics["language_mode"] = language
+        return result
 
     # -------------------------------------------------------------- readers
-    def _read_tesseract(self, layout: PageLayout):
-        readings = self.tesseract.read_lines([ln.image for ln in layout.lines], layout.text_height)
+    def _read_tesseract(self, layout: PageLayout, language: str = "auto"):
+        readings = self.tesseract.read_lines([ln.image for ln in layout.lines], layout.text_height, language)
         return ([r.text for r in readings], [r.confidence for r in readings], [r.script for r in readings])
 
-    def _read_qaari(self, layout: PageLayout):
+    def _read_qaari(self, layout: PageLayout, language: str = "auto"):
         """Qaari for Urdu/mixed lines, base Qwen2-VL (LoRA off) for Latin lines."""
         engine = self.qaari
         scale = max(1.0, 24.0 / max(1.0, layout.text_height))
         crops = [ln.image if scale == 1.0 else
                  ln.image.resize((int(ln.image.width * scale), int(ln.image.height * scale)), Image.LANCZOS)
                  for ln in layout.lines]
-        is_urdu = engine.detect_urdu_script(crops)
+        if language == "auto":
+            is_urdu = engine.detect_urdu_script(crops)
+        else:
+            is_urdu = [language == "urdu"] * len(crops)
         texts = [""] * len(crops)
         u_idx = [i for i, u in enumerate(is_urdu) if u]
         e_idx = [i for i, u in enumerate(is_urdu) if not u]

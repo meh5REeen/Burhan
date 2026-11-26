@@ -35,6 +35,8 @@
   .drop span { color: var(--muted); font-size: .9rem; }
   .opts { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 16px; font-size: .92rem; }
   .opts label { display: flex; gap: 6px; align-items: center; }
+  .opts select { padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px;
+                 background: var(--card); color: var(--text); font: inherit; }
   .opts input[type=number] { width: 64px; padding: 4px 6px; border: 1px solid var(--border);
                              border-radius: 6px; background: var(--card); color: var(--text); }
   button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 10px 18px;
@@ -112,6 +114,12 @@
     </div>
     <div class="file-name" id="fileName"></div>
     <div class="opts">
+      <label>Language
+        <select id="language" title="Auto reads each line with the right model and handles documents that mix Urdu and English">
+          <option value="auto" selected>Auto (mixed)</option>
+          <option value="english">English only</option>
+          <option value="urdu">Urdu only</option>
+        </select></label>
       <label><input type="checkbox" id="forceOcr"> Force OCR on every page</label>
       <label>Max pages <input type="number" id="maxPages" min="0" value="3"> <span style="color:var(--muted)">(0 = all)</span></label>
       <button id="go" disabled>Extract text</button>
@@ -196,6 +204,7 @@ $("go").onclick = async () => {
 
   const fd = new FormData(); fd.append("file", chosen);
   const q = new URLSearchParams({ force_ocr: $("forceOcr").checked, max_pages: $("maxPages").value || 0,
+                                  language: $("language").value,
                                   ocr_engine: $("useGemini").checked ? "gemini" : "tesseract" });
   try {
     const headers = {};

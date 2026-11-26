@@ -37,10 +37,11 @@ def _trim_pdf(path: Path, max_pages: int) -> Path:
         return out
 
 
-def _run_extraction(path: Path, force_ocr: bool, ocr_engine: str, gemini_key: Optional[str]) -> dict:
+def _run_extraction(path: Path, force_ocr: bool, ocr_engine: str, gemini_key: Optional[str],
+                    language: str) -> dict:
     with _gpu_lock:
         return extract_document(path, force_ocr=force_ocr, ocr_engine=ocr_engine,
-                                gemini_api_key=gemini_key).to_dict()
+                                gemini_api_key=gemini_key, language=language).to_dict()
 
 
 @router.post("/extract", summary="Extract English/Urdu text from a document")
@@ -53,6 +54,12 @@ async def extract(
         description="OCR engine for pages that need OCR. 'tesseract' = local & private (default). "
                     "'qaari' = local vision-language model (GPU). "
                     "'gemini' = Google cloud; page images are sent to Google.",
+    ),
+    language: Literal["auto", "english", "urdu"] = Query(
+        "auto",
+        description="'auto' (default) routes each line to the English or Urdu reader and handles "
+                    "mixed documents. 'english' / 'urdu' send every line to that reader "
+                    "(local engines only).",
     ),
     # Header, not query param: keys in URLs end up in logs and browser history
     x_gemini_api_key: Optional[str] = Header(
@@ -71,7 +78,8 @@ async def extract(
         if max_pages and ext == ".pdf":
             path = _trim_pdf(path, max_pages)
         try:
-            result = await run_in_threadpool(_run_extraction, path, force_ocr, ocr_engine, x_gemini_api_key)
+            result = await run_in_threadpool(_run_extraction, path, force_ocr, ocr_engine,
+                                             x_gemini_api_key, language)
         except ValueError as e:
             raise HTTPException(422, str(e))
 

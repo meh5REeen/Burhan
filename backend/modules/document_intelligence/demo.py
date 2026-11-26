@@ -46,6 +46,8 @@ def main() -> int:
     ap.add_argument("--engine", choices=["tesseract", "qaari", "gemini"], default="tesseract",
                     help="OCR engine: tesseract (local, default), qaari (local VLM, GPU) "
                          "or gemini (cloud, needs GEMINI_API_KEY)")
+    ap.add_argument("--language", choices=["auto", "english", "urdu"], default="auto",
+                    help="auto (default: route each line, handles mixed documents), english or urdu")
     args = ap.parse_args()
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -55,6 +57,7 @@ def main() -> int:
         src = _first_pages(path, args.pages) if args.pages and path.suffix.lower() == ".pdf" else path
         print(f"\n{'=' * 70}\n{path.name}\n{'=' * 70}")
         result = extract_document(src, force_ocr=args.force_ocr, ocr_engine=args.engine,
+                                  language=args.language,
                                   progress=lambda m: print(f"  [..] {m}"))
 
         for p in result.pages:

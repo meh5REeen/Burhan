@@ -106,6 +106,7 @@ def _compose_bidi(words: list[Word]) -> str:
 PROJECT_TESSDATA = Path(__file__).resolve().parents[4] / "data" / "document_intelligence" / "tessdata"
 REPO_MODELS = Path(__file__).resolve().parents[1] / "models" / "tessdata"   # committed models
 FINE_TUNED_MODEL = "urd_legal"
+LANGUAGES = ("auto", "english", "urdu")
 
 
 def _prepare_project_tessdata(cmd: str) -> bool:
@@ -220,16 +221,28 @@ class TesseractLineReader:
         return per
 
     # ---------------------------------------------------------------- public
-    def read_lines(self, crops: list[Image.Image], text_height: float) -> list[LineReading]:
+    def read_lines(self, crops: list[Image.Image], text_height: float,
+                   language: str = "auto") -> list[LineReading]:
+        """
+        language: "auto"    route each line (English / Urdu / mixed) by confidence
+                  "english" every line read with `eng` (no Urdu model)
+                  "urdu"    every line read with the Urdu model; confidently read
+                            English words inside Urdu lines are still kept
+        """
+        if language not in LANGUAGES:
+            raise ValueError(f"language must be one of {LANGUAGES}, got {language!r}")
         n = len(crops)
         eng = self._run(crops, text_height, "eng", ENGLISH_SIZE, ENGLISH_PSM)
+        if language == "english":
+            return [LineReading(" ".join(w.text for w in words), _mean(words), "english",
+                                f"eng/h{ENGLISH_SIZE}/psm{ENGLISH_PSM}", words) for words in eng]
 
         # 1) clearly English lines: confidently read, Latin script, and no
         #    "number" that is far too wide for its digits -- that is how the
         #    English model misreads an Urdu word ("4" spanning a whole word).
         #    (Justified text can give a couple of low-confidence words; allowed.)
         english = set()
-        for k, words in enumerate(eng):
+        for k, words in enumerate(eng if language == "auto" else []):
             text = " ".join(w.text for w in words)
             latin = len(_LATIN.findall(text))
             letters = latin + len(_ARABIC.findall(text))
