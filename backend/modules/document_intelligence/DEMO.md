@@ -69,7 +69,8 @@ Re-measure: `python -m backend.modules.document_intelligence.tests.compare_ocr_e
 - Urdu is good but not near-perfect (3.5-12.5% CER depending on the document); digits
   are now mostly right, `%` and a few letter confusions remain.
 - Word spacing in Urdu output often differs from the original (words joined or split).
-- The fine-tuned model file (`data/document_intelligence/tessdata/urd_legal.traineddata`)
-  is git-ignored; without it the pipeline falls back to `urd_naw` automatically.
+- The fine-tuned model is committed at `models/tessdata/urd_legal.traineddata`. At start-up
+  the reader assembles its runtime folder (`data/document_intelligence/tessdata/`) from that
+  file plus `eng` from the local Tesseract install; if that fails it falls back to `urd_naw`.
 - Tables are read line by line; cell structure is not preserved.
 - Handwriting is not supported.

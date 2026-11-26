@@ -104,7 +104,36 @@ def _compose_bidi(words: list[Word]) -> str:
 
 
 PROJECT_TESSDATA = Path(__file__).resolve().parents[4] / "data" / "document_intelligence" / "tessdata"
+REPO_MODELS = Path(__file__).resolve().parents[1] / "models" / "tessdata"   # committed models
 FINE_TUNED_MODEL = "urd_legal"
+
+
+def _prepare_project_tessdata(cmd: str) -> bool:
+    """
+    Tesseract reads every language from ONE folder, so the runtime folder
+    (git-ignored data/.../tessdata) is assembled from the fine-tuned model
+    committed in the repo plus `eng` from the local Tesseract install.
+    Returns True if the folder is ready with the fine-tuned model.
+    """
+    repo_model = REPO_MODELS / f"{FINE_TUNED_MODEL}.traineddata"
+    if not repo_model.exists():
+        return (PROJECT_TESSDATA / f"{FINE_TUNED_MODEL}.traineddata").exists() and \
+            (PROJECT_TESSDATA / "eng.traineddata").exists()
+    PROJECT_TESSDATA.mkdir(parents=True, exist_ok=True)
+    target = PROJECT_TESSDATA / repo_model.name
+    if not target.exists() or target.stat().st_size != repo_model.stat().st_size \
+            or target.stat().st_mtime < repo_model.stat().st_mtime:
+        shutil.copy2(repo_model, target)
+    eng = PROJECT_TESSDATA / "eng.traineddata"
+    if not eng.exists():
+        system_eng = Path(cmd).resolve().parent / "tessdata" / "eng.traineddata"
+        prefix = os.environ.get("TESSDATA_PREFIX")
+        candidates = [system_eng] + ([Path(prefix) / "eng.traineddata"] if prefix else [])
+        src = next((c for c in candidates if c.exists()), None)
+        if src is None:
+            return False
+        shutil.copy2(src, eng)
+    return True
 
 
 class TesseractLineReader:
@@ -112,8 +141,8 @@ class TesseractLineReader:
     urdu_model / tessdata_dir: which Urdu model to use and where to find it
     (env OCR_URDU_MODEL, OCR_TESSDATA_DIR).
 
-    Default: the fine-tuned `urd_legal` model (training/) if it is present in
-    the project tessdata folder, else `urd_naw` from Tesseract's own tessdata.
+    Default: the fine-tuned `urd_legal` model (training/, committed under
+    models/tessdata/), else `urd_naw` from Tesseract's own tessdata.
     Measured (6 real Urdu pages, incl. one blind page): average CER 8.6% vs 10.9%
     for urd_naw; biggest gain on Jameel-Noori-typed contracts with numbers
     (9.7% -> 3.5%); tie on the blind page.
@@ -128,9 +157,8 @@ class TesseractLineReader:
         urdu_model = urdu_model or os.environ.get("OCR_URDU_MODEL")
         tessdata_dir = tessdata_dir or os.environ.get("OCR_TESSDATA_DIR")
         if not urdu_model:
-            fine_tuned = PROJECT_TESSDATA / f"{FINE_TUNED_MODEL}.traineddata"
-            if fine_tuned.exists() and (PROJECT_TESSDATA / "eng.traineddata").exists():
-                urdu_model, tessdata_dir = FINE_TUNED_MODEL, tessdata_dir or str(PROJECT_TESSDATA)
+            if not tessdata_dir and _prepare_project_tessdata(self.cmd):
+                urdu_model, tessdata_dir = FINE_TUNED_MODEL, str(PROJECT_TESSDATA)
             else:
                 urdu_model = "urd_naw"
         self.urdu_model = urdu_model

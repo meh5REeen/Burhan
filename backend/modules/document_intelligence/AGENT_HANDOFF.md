@@ -13,9 +13,13 @@ already installed there). Always run commands from the repo root `D:\burhan\burh
 
 ## STATUS (2026-11-23, later): FINE-TUNED URDU MODEL `urd_legal` (CURRENT)
 
-`training/` fine-tunes urd_naw for Pakistani legal documents. Default Urdu model is now
-`urd_legal` when `data/document_intelligence/tessdata/urd_legal.traineddata` exists
-(falls back to urd_naw). Override: OCR_URDU_MODEL / OCR_TESSDATA_DIR.
+`training/` fine-tunes urd_naw for Pakistani legal documents. The chosen model (run 2) is
+committed at `models/tessdata/urd_legal.traineddata` and is the default Urdu model: the
+reader copies it, plus `eng` from the local Tesseract install, into the runtime folder
+`data/document_intelligence/tessdata/` (Tesseract needs all languages in one folder) and
+falls back to urd_naw if that fails. Override: OCR_URDU_MODEL / OCR_TESSDATA_DIR.
+To ship a newly trained model: `training.train export`, verify on the reference pages,
+then copy it over `models/tessdata/urd_legal.traineddata`.
 
 Pipeline (each step a module in training/):
 1. `build_corpus.py`: 85,626 lines = Urdu legal corpus (first 20 MB of HF
