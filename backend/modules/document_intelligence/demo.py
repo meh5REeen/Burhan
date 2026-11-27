@@ -43,8 +43,9 @@ def main() -> int:
     ap.add_argument("files", nargs="+", help="PDF / image / DOCX files")
     ap.add_argument("--pages", type=int, default=0, help="Only process the first N pages of PDFs")
     ap.add_argument("--force-ocr", action="store_true", help="OCR even if the PDF has a text layer")
-    ap.add_argument("--engine", choices=["tesseract", "qaari", "gemini"], default="tesseract",
-                    help="OCR engine: tesseract (local, default), qaari (local VLM, GPU) "
+    ap.add_argument("--engine", choices=["tesseract", "surya", "qaari", "gemini"], default="tesseract",
+                    help="OCR engine: tesseract (local, CPU, default), surya (local, GPU, most "
+                         "accurate: Surya text + Tesseract numbers), qaari (local VLM, GPU) "
                          "or gemini (cloud, needs GEMINI_API_KEY)")
     ap.add_argument("--language", choices=["auto", "english", "urdu"], default="auto",
                     help="auto (default: route each line, handles mixed documents), english or urdu")

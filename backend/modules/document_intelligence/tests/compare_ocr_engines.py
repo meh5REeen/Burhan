@@ -10,7 +10,9 @@ Engines:
   tesseract  plain whole-page Tesseract CLI with urd_naw+eng (baseline, no segmentation)
              env TESSERACT_CMD (default: C:\\Program Files\\Tesseract-OCR\\tesseract.exe)
              env TESSDATA_DIR  (folder containing urd_naw.traineddata; optional)
-  surya      Surya OCR, run in its own Python env (it pins its own library versions)
+  hybrid     our pipeline with the "surya" engine: Surya 2.5 text + Tesseract number repair
+             env LLAMA_CPP_BINARY (llama-server.exe; started automatically if no server runs)
+  surya      Surya OCR alone, run in its own Python env (it pins its own library versions)
              env SURYA_PYTHON  (path to that env's python.exe)
 
 Cases:
@@ -80,6 +82,8 @@ def run_pipeline(cases: list[dict], ocr_engine: str) -> dict[str, tuple[str, flo
         out[c["id"]] = (text, time.time() - t0)
     if pipeline._qaari is not None:
         pipeline._qaari.unload_model()
+    if pipeline._surya is not None:
+        pipeline._surya.close()
     return out
 
 
@@ -111,13 +115,70 @@ def run_surya(cases: list[dict]) -> dict[str, tuple[str, float]]:
     return {c["id"]: (result[str(c["png"])]["text"], result[str(c["png"])]["seconds"]) for c in cases}
 
 
+VLM_RUNNER = Path(__file__).with_name("_vlm_runner.py")
+
+
+def run_vlm(cases: list[dict], model: str, mode: str) -> dict[str, tuple[str, float]]:
+    """
+    Hugging Face VLM OCR (paddleocr-vl, qwen3-vl) in its own env (VLM_PYTHON).
+    mode "page": the whole page image; mode "lines": our layout.py line crops,
+    rows rebuilt like the pipeline does.
+    """
+    python = os.environ.get("VLM_PYTHON")
+    if not python:
+        raise RuntimeError("Set VLM_PYTHON to the python.exe of the VLM environment")
+    # Persistent work folder (git-ignored): the runner saves after every image,
+    # so a stopped run resumes where it left off.
+    work = LOCAL_DIR / "vlm_runs" / f"{model}_{mode}"
+    work.mkdir(parents=True, exist_ok=True)
+    images, plan = [], {}
+    for c in cases:
+        if mode == "page":
+            images.append(str(c["png"]))
+            plan[c["id"]] = [(0, 0, str(c["png"]))]
+        else:
+            from ..ocr.layout import analyze_page
+            lay = analyze_page(Image.open(c["png"]))
+            entries = []
+            for k, ln in enumerate(lay.lines):
+                p = work / f"{c['id']}_{k:03d}.png"
+                ln.image.save(p)
+                images.append(str(p))
+                entries.append((ln.row, ln.segment, str(p)))
+            plan[c["id"]] = entries
+    manifest, out_json = work / "manifest.json", work / "out.json"
+    manifest.write_text(json.dumps({"images": images,
+                                    "max_new_tokens": 2048 if mode == "page" else 256}),
+                        encoding="utf-8")
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", HF_HUB_OFFLINE="1")
+    # runner's stderr goes straight to the console so progress is visible live
+    proc = subprocess.run([python, str(VLM_RUNNER), model, str(manifest), str(out_json)], env=env)
+    if proc.returncode != 0 or not out_json.exists():
+        raise RuntimeError(f"{model} failed (exit {proc.returncode}); partial results kept in {out_json}")
+    res = json.loads(out_json.read_text(encoding="utf-8"))
+    out = {}
+    for cid, entries in plan.items():
+        rows: dict[int, list[tuple[int, str]]] = {}
+        secs = 0.0
+        for row, seg, p in entries:
+            rows.setdefault(row, []).append((seg, res[p]["text"].replace("\n", " ")))
+            secs += res[p]["seconds"]
+        if mode == "page":
+            text = res[entries[0][2]]["text"]
+        else:
+            text = "\n".join("    ".join(t for _, t in sorted(parts)) for _, parts in sorted(rows.items()))
+        out[cid] = (text, secs)
+    return out
+
+
 # -------------------------------------------------------------------- main
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Compare OCR engines")
+    vlm_engines = [f"{m}_{mode}" for m in ("paddleocr-vl", "qwen3-vl") for mode in ("page", "lines")]
     ap.add_argument("--engines", nargs="+", default=["pipeline", "tesseract"],
-                    choices=["pipeline", "qaari", "tesseract", "surya"])
+                    choices=["pipeline", "hybrid", "qaari", "tesseract", "surya", *vlm_engines])
     ap.add_argument("--smeda-dir", type=Path, default=DEFAULT_SMEDA_DIR)
     ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("--tess-lang", default="urd_naw+eng")
@@ -134,14 +195,20 @@ def main() -> int:
         "surya": lambda: run_surya(cases),
         "pipeline": lambda: run_pipeline(cases, "tesseract"),
         "qaari": lambda: run_pipeline(cases, "qaari"),
+        "hybrid": lambda: run_pipeline(cases, "surya"),
     }
+    for eng in vlm_engines:
+        model, mode = eng.rsplit("_", 1)
+        runners[eng] = (lambda m=model, md=mode: run_vlm(cases, m, md))
     results: dict[str, dict] = {}
     for name in args.engines:
         print(f"\n### running {name} ...")
         try:
             results[name] = runners[name]()
         except Exception as e:  # keep going so one broken engine doesn't hide the others
-            print(f"[FAIL] {name}: {e}")
+            import traceback
+            print(f"[FAIL] {name}: {type(e).__name__}: {e}")
+            traceback.print_exc()
 
     rows, dump = [], {}
     for name, res in results.items():

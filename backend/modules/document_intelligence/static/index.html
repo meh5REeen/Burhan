@@ -75,6 +75,8 @@
   .field-label { color: var(--muted); font-size: .84rem; }
   .field-label .opt { font-style: italic; }
   .key-row { display: flex; gap: 6px; }
+  .engine-panel select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px;
+                         background: var(--card); color: var(--text); font: inherit; font-size: .88rem; min-width: 0; }
   .key-row input { flex: 1; min-width: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px;
                    background: var(--card); color: var(--text); font: inherit; font-size: .88rem; }
   .key-row input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
@@ -102,6 +104,11 @@
       </div>
       <div class="engine-panel">
         <div class="panel-title">OCR engine</div>
+        <label for="engine" class="field-label">Local engine</label>
+        <select id="engine" title="Both run on this machine; nothing is uploaded. Surya reads the page; Tesseract double-checks its numbers.">
+          <option value="surya" id="optSurya">Surya (most accurate, GPU)</option>
+          <option value="tesseract">Tesseract (fast, CPU)</option>
+        </select>
         <label for="geminiKey" class="field-label">Gemini API key <span class="opt">(optional)</span></label>
         <div class="key-row">
           <input type="password" id="geminiKey" placeholder="Paste key to enable Gemini" autocomplete="off" spellcheck="false">
@@ -152,7 +159,8 @@ $("file").onchange = e => pick(e.target.files[0]);
 $("drop").addEventListener("drop", e => e.dataTransfer.files[0] && pick(e.dataTransfer.files[0]));
 
 const LANG = { english: "English", urdu: "Urdu", mixed: "English + Urdu", unknown: "Unknown" };
-const METHOD = { ocr_tesseract: ["OCR (local)", "b-ocr"], ocr_qaari: ["OCR (Qaari, local)", "b-ocr"],
+const METHOD = { ocr_tesseract: ["OCR (Tesseract, local)", "b-ocr"], ocr_surya: ["OCR (Surya, local)", "b-ocr"],
+                 ocr_qaari: ["OCR (Qaari, local)", "b-ocr"],
                  ocr_gemini: ["OCR (Gemini, cloud)", "b-gemini"],
                  digital_text: ["Digital text", "b-digital"], docx: ["DOCX text", "b-digital"] };
 
@@ -174,6 +182,14 @@ function refreshGeminiSwitch() {
 }
 fetch("/api/v1/documents/health").then(r => r.json()).then(h => {
   serverHasKey = !!h.gemini_available; refreshGeminiSwitch();
+  // Surya needs llama-server (running, or startable on this machine)
+  const s = h.surya || {};
+  if (!s.available) {
+    $("optSurya").disabled = true; $("engine").value = "tesseract";
+    $("optSurya").textContent += " (not installed)";
+  } else if (!s.server_running) {
+    $("engine").title = "Surya's server starts on first use (about a minute the first time)";
+  }
 }).catch(() => refreshGeminiSwitch());
 $("geminiKey").addEventListener("input", refreshGeminiSwitch);
 $("showKey").onclick = () => {
@@ -205,7 +221,7 @@ $("go").onclick = async () => {
   const fd = new FormData(); fd.append("file", chosen);
   const q = new URLSearchParams({ force_ocr: $("forceOcr").checked, max_pages: $("maxPages").value || 0,
                                   language: $("language").value,
-                                  ocr_engine: $("useGemini").checked ? "gemini" : "tesseract" });
+                                  ocr_engine: $("useGemini").checked ? "gemini" : $("engine").value });
   try {
     const headers = {};
     const key = $("geminiKey").value.trim();
@@ -238,6 +254,7 @@ function show(d) {
         <span class="badge b-plain">${p.line_count} lines</span>
         ${p.confidence >= 0 ? `<span class="badge b-plain">confidence ${p.confidence}</span>` : ""}</div>
       <pre class="text">${renderText(p.text || "(no text found)")}</pre>
+      ${(p.diagnostics?.number_repairs || []).length ? `<div class="note">${p.diagnostics.number_repairs.length} number(s) corrected using the Tesseract reading: ${p.diagnostics.number_repairs.map(r => `${esc(r.surya)} → ${esc(r.used)}`).join(", ")}</div>` : ""}
       ${p.warnings.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join("")}
     </div>`;
   }).join("");

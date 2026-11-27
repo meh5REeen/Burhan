@@ -49,9 +49,11 @@ async def extract(
     file: UploadFile = File(..., description="PDF, image (PNG/JPG/TIFF) or DOCX"),
     force_ocr: bool = Query(False, description="OCR every page even if the PDF has a text layer"),
     max_pages: int = Query(0, ge=0, description="Only process the first N pages (0 = all)"),
-    ocr_engine: Literal["tesseract", "qaari", "gemini"] = Query(
+    ocr_engine: Literal["tesseract", "surya", "qaari", "gemini"] = Query(
         "tesseract",
-        description="OCR engine for pages that need OCR. 'tesseract' = local & private (default). "
+        description="OCR engine for pages that need OCR. 'tesseract' = local & private, CPU (default). "
+                    "'surya' = most accurate, local & private, GPU: Surya 2.5 reads the page and "
+                    "Tesseract repairs its numbers (falls back to Tesseract if Surya is unavailable). "
                     "'qaari' = local vision-language model (GPU). "
                     "'gemini' = Google cloud; page images are sent to Google.",
     ),
@@ -97,10 +99,12 @@ def health():
     except RuntimeError as e:
         tesseract = {"ready": False, "error": str(e)}
     qaari = pipeline._qaari
+    surya = pipeline.surya.status()
     return {
         "status": "ok" if tesseract["ready"] else "degraded",
         "default_engine": "tesseract",
         "tesseract": tesseract,
+        "surya": surya,
         "qaari_loaded": bool(qaari and qaari.is_loaded()),
         "gemini_available": GeminiOCREngine.is_configured(),
         "supported_types": sorted(SUPPORTED_EXTENSIONS),

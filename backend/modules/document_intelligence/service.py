@@ -34,8 +34,9 @@ def extract_document(
     """
     Extract English/Urdu text from a PDF, image or DOCX file.
 
-    ocr_engine: "tesseract" (default: local, private, CPU), "qaari" (local
-    VLM, GPU) or "gemini" (cloud, opt-in; needs a key; page images are sent
+    ocr_engine: "tesseract" (default: local, private, CPU), "surya" (local,
+    private, GPU; most accurate: Surya 2.5 text with Tesseract-checked
+    numbers), "qaari" (local VLM, GPU) or "gemini" (cloud, opt-in; needs a key; page images are sent
     to Google).
     language: "auto" (default; each line routed to the English or Urdu reader,
     handles mixed documents), "english" or "urdu" (all lines to one reader).

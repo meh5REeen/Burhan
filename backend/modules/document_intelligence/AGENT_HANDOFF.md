@@ -11,7 +11,31 @@ on branch `feature/document-intelligence-ocr`. The old folder `D:\Cyber Job Prep
 working copy, **but its venv (`D:\Cyber Job Prep\.venv`) is still used** to run the code (torch+CUDA
 already installed there). Always run commands from the repo root `D:\burhan\burhan-backend`.
 
-## STATUS (2026-11-23, later): FINE-TUNED URDU MODEL `urd_legal` (CURRENT)
+## STATUS (2026-11-27): SURYA + TESSERACT-NUMBERS ENGINE (CURRENT, MOST ACCURATE)
+
+New engine `ocr_engine="surya"` (API, demo page default when available, CLI `--engine surya`):
+- `ocr/surya_engine.py`: Surya 2.5 (surya-ocr 0.24, main venv) via llama.cpp `llama-server`
+  (GGUF `datalab-to/surya-ocr-2.5-gguf`, ~3 GB VRAM). We start/stop the server ourselves
+  (`LLAMA_CPP_BINARY`; default URL http://127.0.0.1:8090/v1, `SURYA_INFERENCE_URL`;
+  `SURYA_AUTOSTART=0` to disable) and surya only ATTACHES: surya's own spawner calls
+  `os.kill(pid, 0)`, which KILLS the process on Windows. Log: data/document_intelligence/surya_server.log.
+- `ocr/number_repair.py`: Surya reorders digit groups in RTL text (1995-96 -> 196-1995,
+  2:30 -> 30:20, 50% -> %150, -/4,000 -> -4,000). The Tesseract pipeline reads the page in
+  parallel; numbers are paired via a word alignment with numbers as placeholders + a
+  context check; Tesseract's number wins only if well formed, its digits are a sub-multiset
+  of Surya's, and Surya's form shows the RTL pattern. Tests: tests/test_number_repair.py.
+  Changes are reported in `diagnostics.number_repairs`.
+- Falls back to the Tesseract result (with a warning) if Surya is unavailable.
+- Results (CER): see DEMO.md table. Urdu 0.2-5.7% (blind page 2.2%) vs 3.5-12.5% for the
+  Tesseract pipeline.
+- Other local models benchmarked and rejected (line crops, `tests/_vlm_runner.py`, venv
+  `D:\burhan\tools\venvs\vlm`): PaddleOCR-VL 29-42% Urdu CER, Qwen3-VL-2B 30-72%. Page mode
+  of PaddleOCR-VL did not finish one page in 30 min on 6 GB. Qwen3-VL load needed
+  tensor-by-tensor streaming to the GPU (Windows commit charge; 2 GB page file).
+- Next: more ground-truth pages from the user's own documents (user's choice: no public
+  datasets); dots.ocr / Kraken not tried.
+
+## STATUS (2026-11-23, later): FINE-TUNED URDU MODEL `urd_legal`
 
 `training/` fine-tunes urd_naw for Pakistani legal documents. The chosen model (run 2) is
 committed at `models/tessdata/urd_legal.traineddata` and is the default Urdu model: the

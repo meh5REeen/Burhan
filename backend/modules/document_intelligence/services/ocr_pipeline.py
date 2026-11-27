@@ -18,6 +18,11 @@ OCR (default, local):
                         English lines: Tesseract `eng`        (CER ~0.1-0.2%)
                         Urdu lines:    Tesseract `urd_naw`, multi-size
                                        ensemble by confidence (CER ~8-16%)
+  "surya" (best, local, GPU): Surya 2.5 reads the whole page (Urdu CER
+                        0.2-6%); the Tesseract reading above runs alongside
+                        and only repairs Surya's right-to-left number errors
+                        (ocr/number_repair.py). Falls back to Tesseract if the
+                        Surya server is unavailable.
 Other engines: "qaari" (local VLM, GPU; measured worse), "gemini" (cloud, opt-in).
 """
 
@@ -38,7 +43,7 @@ from ..utils.urdu_utils import detect_script, normalize_urdu_text
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
 SUPPORTED_EXTENSIONS = IMAGE_EXTENSIONS | {".pdf", ".docx"}
-OCR_ENGINES = ("tesseract", "qaari", "gemini")
+OCR_ENGINES = ("tesseract", "surya", "qaari", "gemini")
 LANGUAGES = ("auto", "english", "urdu")
 DEFAULT_OCR_ENGINE = "tesseract"
 
@@ -133,6 +138,7 @@ class DocumentOCRPipeline:
         self.batch_size = batch_size
         self._tesseract = None
         self._qaari = None
+        self._surya = None
         self._gemini: Optional[GeminiOCREngine] = None
         self._language = "auto"  # request-scoped, set by extract()
 
@@ -154,12 +160,22 @@ class DocumentOCRPipeline:
             self._qaari.load_model()
         return self._qaari
 
+    @property
+    def surya(self):
+        """Surya 2.5 page reader (llama-server is started on first use if needed)."""
+        if self._surya is None:
+            from ..ocr.surya_engine import SuryaPageReader
+            self._surya = SuryaPageReader()
+        return self._surya
+
     def warm_up(self, ocr_engine: str = DEFAULT_OCR_ENGINE) -> None:
         """Check / load the OCR engine ahead of the first request."""
         if ocr_engine == "qaari":
             _ = self.qaari
         else:
             _ = self.tesseract
+            if ocr_engine == "surya":
+                self.surya.ensure_ready()
 
     # ------------------------------------------------------------------ public
     def extract(
@@ -200,6 +216,8 @@ class DocumentOCRPipeline:
                   ocr_engine: str = DEFAULT_OCR_ENGINE, language: Optional[str] = None) -> PageResult:
         """OCR one page image with a local engine (segmentation + line reading)."""
         language = language or self._language
+        if ocr_engine == "surya":
+            return self.ocr_image_surya(image, page_number, language)
         start = time.time()
         layout = analyze_page(image.convert("RGB"))
         if not layout.lines:
@@ -213,6 +231,44 @@ class DocumentOCRPipeline:
         result = self._assemble(layout, texts, confs, scripts, page_number, f"ocr_{ocr_engine}", start)
         result.diagnostics["language_mode"] = language
         return result
+
+    def ocr_image_surya(self, image: Image.Image, page_number: int = 1,
+                        language: Optional[str] = None) -> PageResult:
+        """
+        Surya reads the page; the Tesseract pipeline reads it at the same time
+        (CPU vs GPU) and is used only to repair Surya's numbers. If Surya is
+        unavailable the Tesseract reading is returned, with a warning.
+        """
+        from concurrent.futures import ThreadPoolExecutor
+
+        from ..ocr.number_repair import repair_numbers
+        from ..ocr.surya_engine import SuryaError
+
+        start = time.time()
+        # Decode once up front: two threads reading a lazily-loaded PIL image
+        # share its file stream and corrupt each other's reads.
+        image = image.convert("RGB")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            tess_future = pool.submit(self.ocr_image, image, page_number, "tesseract", language)
+            try:
+                surya_text, surya_error = normalize_urdu_text(self.surya.read_page(image)), None
+            except SuryaError as e:
+                surya_text, surya_error = None, e
+            tess = tess_future.result()
+        if surya_error is not None:
+            tess.warnings.insert(0, f"Surya unavailable ({surya_error}); this page was read with Tesseract")
+            return tess
+        text, repairs = repair_numbers(surya_text, tess.text)
+        return PageResult(
+            page_number=page_number,
+            method="ocr_surya",
+            text=text,
+            language=detect_script(text),
+            processing_time_seconds=round(time.time() - start, 2),
+            line_count=text.count("\n") + 1 if text else 0,
+            diagnostics={"language_mode": language, "number_repairs": repairs,
+                         "tesseract_confidence": tess.confidence},
+        )
 
     # -------------------------------------------------------------- readers
     def _read_tesseract(self, layout: PageLayout, language: str = "auto"):
