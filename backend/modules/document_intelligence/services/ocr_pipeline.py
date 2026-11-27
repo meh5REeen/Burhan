@@ -18,11 +18,12 @@ OCR (default, local):
                         English lines: Tesseract `eng`        (CER ~0.1-0.2%)
                         Urdu lines:    Tesseract `urd_naw`, multi-size
                                        ensemble by confidence (CER ~8-16%)
-  "surya" (best, local, GPU): Surya 2.5 reads the whole page (Urdu CER
-                        0.2-6%); the Tesseract reading above runs alongside
-                        and only repairs Surya's right-to-left number errors
-                        (ocr/number_repair.py). Falls back to Tesseract if the
-                        Surya server is unavailable.
+  "surya" (best, local, GPU): pages with Urdu are read by Surya 2.5 (Urdu
+                        CER 0.2-6%); the Tesseract reading above only repairs
+                        Surya's right-to-left number errors (ocr/number_repair.py).
+                        English-only pages keep the Tesseract reading (same
+                        accuracy, faster). Falls back to Tesseract if the Surya
+                        server is unavailable.
 Other engines: "qaari" (local VLM, GPU; measured worse), "gemini" (cloud, opt-in).
 """
 
@@ -235,28 +236,27 @@ class DocumentOCRPipeline:
     def ocr_image_surya(self, image: Image.Image, page_number: int = 1,
                         language: Optional[str] = None) -> PageResult:
         """
-        Surya reads the page; the Tesseract pipeline reads it at the same time
-        (CPU vs GPU) and is used only to repair Surya's numbers. If Surya is
-        unavailable the Tesseract reading is returned, with a warning.
+        Tesseract reads the page first. English pages (language "english", or
+        "auto" with no Urdu found) keep that reading: Tesseract is as accurate
+        as Surya on English (0.1% CER both) and ~2-3x faster. Pages with Urdu
+        are then read by Surya, and the Tesseract reading is used only to
+        repair Surya's numbers. If Surya is unavailable the Tesseract reading
+        is returned, with a warning.
         """
-        from concurrent.futures import ThreadPoolExecutor
-
         from ..ocr.number_repair import repair_numbers
         from ..ocr.surya_engine import SuryaError
 
         start = time.time()
-        # Decode once up front: two threads reading a lazily-loaded PIL image
-        # share its file stream and corrupt each other's reads.
+        language = language or self._language
         image = image.convert("RGB")
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            tess_future = pool.submit(self.ocr_image, image, page_number, "tesseract", language)
-            try:
-                surya_text, surya_error = normalize_urdu_text(self.surya.read_page(image)), None
-            except SuryaError as e:
-                surya_text, surya_error = None, e
-            tess = tess_future.result()
-        if surya_error is not None:
-            tess.warnings.insert(0, f"Surya unavailable ({surya_error}); this page was read with Tesseract")
+        tess = self.ocr_image(image, page_number, "tesseract", language)
+        if language == "english" or (language == "auto" and tess.language in ("english", "unknown")):
+            tess.diagnostics["engine_note"] = "No Urdu on this page: read with Tesseract (faster, same accuracy)"
+            return tess
+        try:
+            surya_text = normalize_urdu_text(self.surya.read_page(image))
+        except SuryaError as e:
+            tess.warnings.insert(0, f"Surya unavailable ({e}); this page was read with Tesseract")
             return tess
         text, repairs = repair_numbers(surya_text, tess.text)
         return PageResult(

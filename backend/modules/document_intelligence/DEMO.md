@@ -29,9 +29,12 @@ CLI: `python -m backend.modules.document_intelligence.demo file.pdf [--engine te
 ```
 file -> PDF page with a real text layer? -- yes --> PyMuPDF text (instant, exact)
                                          \-- no (scan / legacy-font Urdu PDF) --> render 200 DPI
-     -> engine "surya" (most accurate, local GPU), two readers on the same page in parallel:
+     -> engine "surya" (most accurate, local GPU):
+          Tesseract pipeline (below) reads the page first. No Urdu on the page (or
+          language = English)? -> keep that reading: same accuracy as Surya, ~3x faster.
+          Otherwise:
           Surya 2.5 (ocr/surya_engine.py): reads the whole page -> the text
-          Tesseract pipeline (below): reads it too -> used ONLY to check numbers
+          the Tesseract reading is used ONLY to check numbers
           number repair (ocr/number_repair.py): Surya scrambles numbers inside
           right-to-left text (1995-96 -> 196-1995, 2:30 -> 30:20); numbers are paired by
           the words around them and Tesseract's version is used where Surya's shows that
@@ -74,8 +77,8 @@ tight line spacing, tilt, low resolution, blur/JPEG, uneven lighting, borders):
 | Urdu: university notice (low-res scan) | **5.7%** | 11.8% | 41.9% | 41.5% |
 | Urdu: blind test page (never used for tuning) | **2.2%** | 10.0% | | |
 
-Speed on an RTX 4050 laptop (6 GB): Surya engine 7-17 s per page (+~30 s once, to start
-the server); Tesseract engine 3-6 s per page.
+Speed on an RTX 4050 laptop (6 GB): Surya engine 10-22 s per Urdu page (+~30 s once, to
+start the server), English pages 3-4 s (read by Tesseract); Tesseract engine 3-6 s per page.
 
 Re-measure: `python -m backend.modules.document_intelligence.tests.compare_ocr_engines --engines hybrid pipeline`
 

@@ -25,6 +25,8 @@ New engine `ocr_engine="surya"` (API, demo page default when available, CLI `--e
   context check; Tesseract's number wins only if well formed, its digits are a sub-multiset
   of Surya's, and Surya's form shows the RTL pattern. Tests: tests/test_number_repair.py.
   Changes are reported in `diagnostics.number_repairs`.
+- Tesseract reads each page first; pages with no Urdu (or language="english") keep the
+  Tesseract reading (0.1% CER, same as Surya, ~3x faster) and skip Surya.
 - Falls back to the Tesseract result (with a warning) if Surya is unavailable.
 - Results (CER): see DEMO.md table. Urdu 0.2-5.7% (blind page 2.2%) vs 3.5-12.5% for the
   Tesseract pipeline.
