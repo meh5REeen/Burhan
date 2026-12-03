@@ -1,0 +1,17 @@
+[
+ {
+  "epoch": 0,
+  "val_boundary_f1": 0.9593108516791347,
+  "val_boundary_f1_tol1": 0.9645324002670975
+ },
+ {
+  "epoch": 1,
+  "val_boundary_f1": 0.9647022740009261,
+  "val_boundary_f1_tol1": 0.9682379369465487
+ },
+ {
+  "epoch": 2,
+  "val_boundary_f1": 0.9708678294185521,
+  "val_boundary_f1_tol1": 0.9750124039681369
+ }
+]

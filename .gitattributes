@@ -1,0 +1,2 @@
+# The two trained models are larger than GitHub's normal file limit, so Git LFS stores them
+*.pt filter=lfs diff=lfs merge=lfs -text

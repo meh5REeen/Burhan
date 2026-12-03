@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.coverage
+
+# data, outputs and local leftovers
+/data/
+out/
+_old/
+
+# documents to process may hold personal details
+*_ocr.json
+*.pdf
+!examples/sample_ocr.json
+
+# int8 files are for benchmarking only
+*.int8.onnx
+
+# Inputs and outputs of the four real documents (contain names). Remove this line to upload them.
+sample_run/
+
+# editor, notebook and OS leftovers
+.vscode/
+.idea/
+.ipynb_checkpoints/
+Thumbs.db
+.DS_Store
+*.log
+*.zip

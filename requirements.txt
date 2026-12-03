@@ -1,0 +1,25 @@
+# One requirements file for the whole project. Python 3.10 or newer.
+# Running the two stages needs the first block. Training, data building and tests need all of it.
+# The models were trained on Google Colab; exact torch / transformers versions there were not recorded.
+
+# --- to run the two stages
+torch>=2.3
+transformers>=4.44,<5
+pytorch-crf==0.7.2
+sentencepiece
+numpy>=1.26
+rapidfuzz==3.14.6
+pyyaml==6.0.4
+jsonschema==4.26.0
+
+# --- for data building, training and tests
+datasets>=2.20,<5
+huggingface_hub>=0.24
+seqeval==1.2.2
+edlib==1.3.9.post1
+nltk>=3.8
+gliner>=0.2.7
+wtpsplit>=2.0
+accelerate
+pytest
+pytest-cov
