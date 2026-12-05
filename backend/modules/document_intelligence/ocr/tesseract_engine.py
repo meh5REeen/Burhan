@@ -201,13 +201,19 @@ class TesseractLineReader:
                 paths.append(str(p))
             lst = Path(tmp) / "list.txt"
             lst.write_text("\n".join(paths), encoding="utf-8", newline="\n")  # LF: Tesseract splits on \n
-            proc = subprocess.run(self._base_cmd() + [str(lst), "stdout", "-l", lang, "--psm", str(psm),
-                                   # setting, not the "tsv" config name: config files are looked up in
-                                   # the tessdata folder, and a project tessdata folder has no configs/
-                                   "-c", "tessedit_create_tsv=1"],
-                                  capture_output=True, text=True, encoding="utf-8")
+            # Tesseract very occasionally crashes on a batch that succeeds when re-run
+            # (seen once in a 32-page run, not reproducible), so try once more before failing.
+            for _attempt in range(2):
+                proc = subprocess.run(self._base_cmd() + [str(lst), "stdout", "-l", lang, "--psm", str(psm),
+                                       # setting, not the "tsv" config name: config files are looked up in
+                                       # the tessdata folder, and a project tessdata folder has no configs/
+                                       "-c", "tessedit_create_tsv=1"],
+                                      capture_output=True, text=True, encoding="utf-8")
+                if proc.returncode == 0:
+                    break
         if proc.returncode != 0:
-            raise RuntimeError(f"tesseract failed: {proc.stderr.strip()[:300]}")
+            err = "\n".join(l for l in proc.stderr.splitlines() if not l.startswith("Page "))
+            raise RuntimeError(f"tesseract failed (exit {proc.returncode}): {err.strip()[-500:]}")
         per: list[list[Word]] = [[] for _ in crops]
         for r in csv.DictReader(io.StringIO(proc.stdout), delimiter="\t", quoting=csv.QUOTE_NONE):
             if r.get("level") != "5" or not (r.get("text") or "").strip():

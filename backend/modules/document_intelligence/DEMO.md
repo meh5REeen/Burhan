@@ -82,6 +82,25 @@ start the server), English pages 3-4 s (read by Tesseract); Tesseract engine 3-6
 
 Re-measure: `python -m backend.modules.document_intelligence.tests.compare_ocr_engines --engines hybrid pipeline`
 
+### SMEDA test set (larger, held-out)
+
+Full contract pages from the SMEDA library, each also as a scan-like copy (tilt, lower
+resolution, blur, noise, JPEG, uneven light). Split by document into `dev` (may be used
+while tuning) and `test` (held out). Files live in `data/document_intelligence/testset/`
+(git-ignored).
+
+```powershell
+python -m backend.modules.document_intelligence.tests.build_testset --drafts   # build + Urdu OCR drafts
+python -m backend.modules.document_intelligence.tests.label_tool               # correct Urdu text: http://127.0.0.1:8012
+python -m backend.modules.document_intelligence.tests.compare_ocr_engines --testset --engines hybrid pipeline
+```
+
+- English: 20 pages (15 test) with reference text from the PDF text layer.
+- Urdu: 32 pages (18 test). SMEDA Urdu PDFs use old fonts, so reference text is an OCR
+  draft that a person corrects in `label_tool`; only corrected pages are scored.
+- Your own phone photos or scans of printed pages: save as `photos/<page id>__photo.jpg`
+  and re-run `build_testset`; they reuse that page's reference text.
+
 ## Known limitations
 
 - Surya engine: needs an NVIDIA GPU (~3 GB VRAM) and llama.cpp. On a low-resolution scan

@@ -70,6 +70,25 @@ def load_cases(smeda_dir: Path, dpi: int, include_blind: bool = False) -> list[d
     return cases
 
 
+def load_testset(split: str, langs: list[str], conditions: list[str]) -> list[dict]:
+    """Cases from the SMEDA test set (build_testset.py). Only checked reference text is scored."""
+    from .build_testset import MANIFEST, OUT
+    if not MANIFEST.exists():
+        raise SystemExit("No test set yet: run tests.build_testset first")
+    cases, unchecked = [], 0
+    for e in json.loads(MANIFEST.read_text(encoding="utf-8")):
+        if (split != "all" and e["split"] != split) or e["lang"] not in langs or e["condition"] not in conditions:
+            continue
+        if not e["verified"]:
+            unchecked += 1
+            continue
+        cases.append({"id": e["id"], "png": OUT / e["image"], "ref": e["text"],
+                      "group": f"{e['lang']} / {e['condition']}"})
+    if unchecked:
+        print(f"[note] {unchecked} pages skipped: their reference text is not checked yet (label_tool.py)")
+    return cases
+
+
 # ----------------------------------------------------------------- engines
 def run_pipeline(cases: list[dict], ocr_engine: str) -> dict[str, tuple[str, float]]:
     from ..services.ocr_pipeline import DocumentOCRPipeline
@@ -185,9 +204,19 @@ def main() -> int:
     ap.add_argument("--show", action="store_true", help="Print each engine's text")
     ap.add_argument("--include-blind", action="store_true",
                     help="Also score blind test pages (final report only; never for tuning)")
+    ap.add_argument("--testset", action="store_true",
+                    help="Use the SMEDA test set (build_testset.py) instead of the fixture pages")
+    ap.add_argument("--split", default="test", choices=["test", "dev", "all"],
+                    help="Test-set split (default: test = held out; tune only on dev)")
+    ap.add_argument("--lang", nargs="+", default=["urdu", "english"], choices=["urdu", "english"])
+    ap.add_argument("--condition", nargs="+", default=["clean", "scan", "photo"],
+                    choices=["clean", "scan", "photo"])
     args = ap.parse_args()
 
-    cases = load_cases(args.smeda_dir, args.dpi, include_blind=args.include_blind)
+    if args.testset:
+        cases = load_testset(args.split, args.lang, args.condition)
+    else:
+        cases = load_cases(args.smeda_dir, args.dpi, include_blind=args.include_blind)
     print(f"{len(cases)} cases: {', '.join(c['id'] for c in cases)}")
 
     runners = {
@@ -224,6 +253,17 @@ def main() -> int:
     print(f"{'case':34} {'engine':10} {'CER':>8} {'WER':>8} {'time':>8}")
     for cid, name, cer, wer, secs in rows:
         print(f"{cid:34} {name:10} {cer:>8.1%} {wer:>8.1%} {secs:>7.1f}s")
+
+    groups: dict[tuple[str, str], list[tuple[float, float, float]]] = {}
+    gmap = {c["id"]: c.get("group", "fixtures") for c in cases}
+    for cid, name, cer, wer, secs in rows:
+        groups.setdefault((gmap[cid], name), []).append((cer, wer, secs))
+    print("\n" + "=" * 78)
+    print(f"{'group (averages)':34} {'engine':10} {'CER':>8} {'WER':>8} {'s/page':>8} {'pages':>6}")
+    for (g, name), v in sorted(groups.items()):
+        n = len(v)
+        print(f"{g:34} {name:10} {sum(x[0] for x in v)/n:>8.1%} {sum(x[1] for x in v)/n:>8.1%} "
+              f"{sum(x[2] for x in v)/n:>7.1f}s {n:>6}")
 
     out = LOCAL_DIR / f"compare_{time.strftime('%Y%m%d_%H%M%S')}.json"
     out.write_text(json.dumps(dump, ensure_ascii=False, indent=2), encoding="utf-8")
