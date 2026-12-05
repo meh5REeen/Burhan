@@ -40,5 +40,20 @@ celerybeat.pid
 .DS_Store
 Thumbs.db
 
-# Runtime data (uploads, OCR results)
-data/
+
+/datasets
+
+# Ingestion pipeline outputs (generated, large). Hand-written eval inputs are kept: tests and eval scripts read them.
+/data/*
+!/data/clause_eval.json
+!/data/clause_edge_cases.json
+!/data/clause_retrieval_eval.json
+!/data/long_section_eval.json
+
+# Private planning notes
+/plans
+
+
+# Editors
+.vscode/
+.idea/
