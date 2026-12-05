@@ -175,8 +175,9 @@ def _attach_returned_text(cur, rows: list[dict], qv, words: list[str]) -> list[d
     return rows
 
 
-def _keyword_hits(cur, words: list[str], base: str, w: str, args: list, limit: int) -> list[dict]:
-    """The keyword (full-text) candidate list, best first."""
+def _keyword_hits(cur, words: list[str], base: str, w: str, args: list, limit: int, signals: bool = False) -> list[dict]:
+    """The keyword (full-text) candidate list, best first. `kw_rank` is recorded only when signals is on, so a normal
+    search result stays the same set of keys."""
     hits: list[dict] = []
     seen: set[str] = set()
     for pass_no, ts_query in enumerate((" & ".join(words), " | ".join(words))):
@@ -189,7 +190,100 @@ def _keyword_hits(cur, words: list[str], base: str, w: str, args: list, limit: i
             if r["version_id"] not in seen:
                 seen.add(r["version_id"])
                 hits.append(r)
+                if signals:
+                    r["kw_rank"] = len(hits)                                             # 1-based position in this list, after append
     return hits
+
+
+def _attach_signals(cur, rows: list[dict], qv, words: list[str]) -> None:
+    """Add judge signals onto rows that are already ranked and limited. Ranking, rrf and vec_score are not touched.
+    A keyword-only row has no vec_score; its cosine is read here from the stored embedding (section or best chunk)."""
+    if not rows:
+        return
+    if qv is not None:
+        vids = [r["version_id"] for r in rows]
+        cur.execute("""SELECT v.version_id,
+                              GREATEST(COALESCE(1 - (v.embedding <=> %s::vector), -1),
+                                       COALESCE((SELECT max(1 - (c.embedding <=> %s::vector)) FROM section_chunks c
+                                                  WHERE c.version_id = v.version_id AND c.embedding IS NOT NULL), -1)) AS cosine
+                       FROM section_versions v WHERE v.version_id = ANY(%s)""", (qv, qv, vids))
+        cos = dict(cur.fetchall())
+        for r in rows:
+            value = cos.get(r["version_id"])
+            r["cosine"] = None if value is None or value <= -1 else float(value)
+    chunked = [r for r in rows if r.get("chunked")]
+    if not chunked:
+        return
+    vids = [r["version_id"] for r in chunked]
+    cosine_sql, kw_sql, params = "NULL::float8", "NULL::float8", []
+    if qv is not None:
+        cosine_sql = "CASE WHEN c.embedding IS NULL THEN NULL ELSE 1 - (c.embedding <=> %s::vector) END"
+        params.append(qv)
+    if words:
+        kw_sql = "ts_rank_cd(to_tsvector('english', coalesce(c.body, '')), to_tsquery('english', %s), 4)"
+        params.append(" | ".join(words))
+    cur.execute(f"""SELECT c.version_id, c.chunk_no, c.lead_in, c.body, c.tokens, {cosine_sql} AS cosine, {kw_sql} AS kw_score
+                    FROM section_chunks c
+                    WHERE c.version_id = ANY(%s) AND c.chunk_no <= 200
+                    ORDER BY c.version_id, c.chunk_no""", params + [vids])
+    by_vid: dict[str, list[dict]] = {}
+    for vid, chunk_no, lead_in, body, tokens, cosine, kw_score in cur.fetchall():
+        by_vid.setdefault(vid, []).append({
+            "chunk_no": chunk_no, "lead_in": lead_in, "body": body, "tokens": tokens,
+            "cosine": None if cosine is None else float(cosine),
+            "kw_score": None if kw_score is None else float(kw_score),
+        })
+    cur.execute("""SELECT version_id FROM section_chunks WHERE version_id = ANY(%s) AND chunk_no > 200 GROUP BY version_id""", (vids,))
+    truncated = {vid for (vid,) in cur.fetchall()}
+    for r in chunked:
+        r["chunk_rows"] = by_vid.get(r["version_id"], [])
+        r["chunks_truncated"] = r["version_id"] in truncated
+
+
+# A query naming an Act and a section number ("Contract Act section 73", "section 74 of the Contract Act")
+# is an exact-identity lookup, not a ranking problem: no index carries section_no (the tsvector is heading +
+# body text; the embedding only has it as a weak prefix), so a numeral like "73" matches wherever it happens
+# to occur in some OTHER section's body, usually a cross-reference. This bypasses both and goes straight to
+# sections.section_no, normalised the same way the parser does (sections.norm_num: hyphens dropped), matched
+# against the Act's own title by its distinctive words, loosely (ILIKE), so wording/comma/year differences
+# between the query and the stored title don't matter. Measured 2026-11-20: fixes 5 of 6 'section_number' CSV
+# rows (the sixth names an Act that is not in the corpus) with zero false hits on the 31-question set or the
+# 120 long-section sentences (several of which mention "section N" as a cross-reference, not a lookup).
+_ACT_STOPWORDS = frozenset("the of a an act ordinance order regulation code law this that for and see under sub".split())
+_SECTION_NUM = r"\d{1,4}(?:-[A-Za-z]{1,3}|[A-Za-z]{0,3})\b"      # "73", "489-F", "19E" - never a space before the letters
+_SECTION_REF = re.compile(
+    rf"(?:\bsec(?:tion|\.)?\s*(?P<no1>{_SECTION_NUM}))"
+    rf"|(?:\b(?P<no2>{_SECTION_NUM})\s+of\s+the\b)", re.I)
+DIRECT_MATCH_RRF = 1_000_000.0      # far above any fused rrf, so a direct hit always ranks first; see RRF_K above
+
+
+def _act_phrase_words(phrase: str) -> list[str]:
+    words = re.findall(r"[A-Za-z]{3,}", phrase.lower())
+    return [w for w in words if w not in _ACT_STOPWORDS]
+
+
+def _section_number_lookup(cur, query: str, base: str, w: str, args: list, limit: int) -> list[dict]:
+    """[] unless the query names a section number AND leaves at least one distinctive Act-name word; see the
+    note above `_ACT_STOPWORDS`. Exact match on the normalised section number, loose (ILIKE, every word)
+    match on the Act title. Ordered by `s.ordinal` (there should be at most one match; `limit` just caps it)."""
+    m = _SECTION_REF.search(query)
+    if not m:
+        return []
+    no = m["no1"] or m["no2"]
+    phrase = (query[:m.start()] + " " + query[m.end():]).strip()
+    phrase = re.sub(r"^\s*of\s+the\b", "", phrase, flags=re.I).strip()
+    sig_words = _act_phrase_words(phrase)
+    if not sig_words:
+        return []
+    norm_no = re.sub(r"[^0-9A-Za-z]", "", no).upper()
+    act_where = " AND ".join("a.title ILIKE %s" for _ in sig_words)
+    cur.execute(f"""{base}
+                    FROM section_versions v JOIN sections s USING (section_key) JOIN acts a ON a.act_id=s.act_id
+                    WHERE {w} AND {act_where}
+                      AND regexp_replace(upper(s.section_no), '[^0-9A-Z]', '', 'g') = %s
+                    ORDER BY s.ordinal LIMIT %s""",
+                args + [f"%{word}%" for word in sig_words] + [norm_no, limit])
+    return _row(cur)
 
 
 def _vector_hits(cur, embedder, query: str, base: str, w: str, args: list, limit: int):
@@ -212,15 +306,30 @@ def _vector_hits(cur, embedder, query: str, base: str, w: str, args: list, limit
     return sorted(best.values(), key=lambda r: -r["score"])[:limit * 3], qv
 
 
-def search(conn, query: str, embedder=None, category: str | None = None, act_id: str | None = None, limit: int = 10,
-           mode: str = "auto", fts_weight: float | None = None) -> list[dict]:
+def _heading_hits(cur, qv, base: str, w: str, args: list, limit: int) -> list[dict]:
+    """Sections whose HEADING is closest in meaning to the query, best first (section_heading_vectors, migration 009).
+    Empty when the table has no rows yet."""
+    cur.execute(f"""{base}, 1 - (h.embedding <=> %s::vector) AS score
+                    FROM section_heading_vectors h JOIN section_versions v ON v.version_id=h.version_id
+                    JOIN sections s ON s.section_key=v.section_key JOIN acts a ON a.act_id=s.act_id
+                    WHERE {w} AND h.embedding IS NOT NULL ORDER BY h.embedding <=> %s::vector LIMIT %s""", [qv] + args + [qv, limit * 3])
+    return _row(cur)
+
+
+def search(conn, query: str, embedder=None, category: "str | list | tuple | None" = None, act_id: str | None = None, limit: int = 10,
+           mode: str = "auto", fts_weight: float | None = None, signals: bool = False, heading_weight: float = 0.0) -> list[dict]:
     """Search over CURRENT clean text. mode='hybrid' (default): full-text rank plus vector similarity when an embedder
     is given, fused by weighted reciprocal rank; 'fts' or 'vector' use one method alone (used to measure each).
     mode='auto' (default) is 'hybrid' with the keyword weight chosen by classify_query(); 'hybrid' uses fts_weight (default 1.0).
     Each result's `text_verbatim` is what to show or send to a model, never more than RESULT_TEXT_CAP characters: the whole verbatim section when it is
     short, or, for a section stored as chunks, the single best-matching chunk (clean text) with `chunk_no`, `chunk_count` and a `label` such as
     "Act §2 - Heading (part 3 of 9)". `section_chars` is the full section's length, `text_kind` says which it is, `truncated` whether the cap cut it.
-    The full verbatim section is always available from get_current() (and the Browse page)."""
+    The full verbatim section is always available from get_current() (and the Browse page).
+    signals=False (the default) returns exactly the same keys as before. signals=True only adds keys: act and section
+    flags, section_sha256, load_notes, a cosine for every ranked row when an embedder is given (including a keyword-only
+    row, whose vec_score stays None), kw_rank / vec_rank, and chunk_rows for a chunked section.
+    category may be one name or a list of names (any of them). heading_weight > 0 (and an embedder) adds a third ranked list,
+    the sections whose heading is closest in meaning, fused like the others; 0 (the default) leaves the result exactly as before."""
     cur = conn.cursor()
     # Natural-language questions rarely contain every word of the answer, so there are two passes: sections that
     # contain ALL the content words come first, then sections that contain ANY of them. Stop words are dropped by
@@ -230,25 +339,53 @@ def search(conn, query: str, embedder=None, category: str | None = None, act_id:
     # that matches ALL the words still beats a section that matches only some.
     words = re.findall(r"[A-Za-z0-9]{2,}", query)
     if not words:
-        return []
+        # No Latin/digit tokens (e.g. a query entirely in Urdu script): the keyword index (tsvector, 'english'
+        # config) has nothing to match on, but bge-m3 is multilingual and can still embed the query. A bare
+        # 'fts' call, or no embedder, genuinely cannot search at all. Otherwise fall through to meaning search
+        # alone, so the caller gets a real (if possibly weak) result and a similarity score, rather than a
+        # silent [] that looks identical to "searched and found nothing".
+        if embedder is None or mode == "fts":
+            return []
+        mode = "vector"
     if mode == "auto":
         fts_weight = QUESTION_FTS_WEIGHT if classify_query(query) == "question" else LOOKUP_FTS_WEIGHT
         mode = "hybrid"
     fts_weight = 1.0 if fts_weight is None else fts_weight
     where, args = ["v.is_current", "v.text_clean IS NOT NULL"], []
-    if category:
+    if category and isinstance(category, (list, tuple, set)):
+        where.append("a.category = ANY(%s)"); args.append(list(category))
+    elif category:
         where.append("a.category=%s"); args.append(category)
     if act_id:
         where.append("a.act_id=%s"); args.append(act_id)
     w = " AND ".join(where)
     base = """SELECT v.version_id, v.section_key, s.section_no, s.heading, a.title AS act_title, a.category, a.load_status, s.text_flag, v.text_verbatim, s.amended"""
-    fts = _keyword_hits(cur, words, base, w, args, limit) if mode in ("hybrid", "fts") else []
+    if signals:
+        base += ", s.act_id, s.is_schedule, s.is_omitted_stub, s.quarantined, v.section_sha256, v.chunked, length(v.text_verbatim) AS verbatim_chars, a.load_notes"
+    fts = _keyword_hits(cur, words, base, w, args, limit, signals) if mode in ("hybrid", "fts") else []
     vec, qv = _vector_hits(cur, embedder, query, base, w, args, limit) if (embedder is not None and mode in ("hybrid", "vector")) else ([], None)
+    heads: list[dict] = []
+    if heading_weight > 0 and embedder is not None and mode in ("hybrid", "vector"):
+        heads = _heading_hits(cur, qv if qv is not None else vector_literal(embedder.encode([query])[0]), base, w, args, limit)
     fused: dict[str, dict] = {}
-    for weight, rank_list, score_key in ((fts_weight, fts, "kw_score"), (1.0, vec, "vec_score")):
+    for weight, rank_list, score_key in ((fts_weight, fts, "kw_score"), (1.0, vec, "vec_score"), (heading_weight, heads, "heading_score")):
         for rank, r in enumerate(rank_list, 1):
             e = fused.setdefault(r["version_id"], {**r, "rrf": 0.0, "kw_score": None, "vec_score": None})
             e["rrf"] += weight / (RRF_K + rank)
+            if score_key == "heading_score":
+                if signals:
+                    e["heading_rank"] = rank
+                continue
             e[score_key] = r["score"]          # `score` is whichever list the row met first (keyword rank OR cosine); these two are never mixed
+            if signals and score_key == "kw_score":
+                e["kw_rank"] = r["kw_rank"]    # copy across: the entry may already exist from the other list
+            elif signals and score_key == "vec_score":
+                e["vec_rank"] = rank
+    if mode == "hybrid":                       # not for a bare 'fts'/'vector' call: those measure one method alone
+        for r in _section_number_lookup(cur, query, base, w, args, limit):
+            e = fused.setdefault(r["version_id"], {**r, "rrf": 0.0, "kw_score": None, "vec_score": None})
+            e["rrf"] = DIRECT_MATCH_RRF
     ranked = sorted(fused.values(), key=lambda r: -r["rrf"])[:limit]
+    if signals:
+        _attach_signals(cur, ranked, qv, words)
     return _attach_returned_text(cur, ranked, qv, words)

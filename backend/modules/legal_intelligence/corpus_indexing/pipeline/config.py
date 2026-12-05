@@ -1,7 +1,7 @@
 from pathlib import Path
 
 # Bump when any stage's logic changes so cached outputs are recomputed.
-PARSER_VERSION = "phase7-0.1.0"
+PARSER_VERSION = "phase7-0.1.2"
 HASH_SPEC = "v1"
 
 SOURCE = "The Pakistan Code"

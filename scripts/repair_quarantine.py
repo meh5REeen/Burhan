@@ -21,7 +21,7 @@ from backend.modules.legal_intelligence.corpus_indexing.pipeline.amend_stage imp
 from backend.modules.legal_intelligence.corpus_indexing.pipeline.denoise import denoise  # noqa: E402
 from backend.modules.legal_intelligence.corpus_indexing.pipeline.footnotes import classify_footnotes  # noqa: E402
 from backend.modules.legal_intelligence.corpus_indexing.pipeline.gate import load_waivers, run_gate  # noqa: E402
-from backend.modules.legal_intelligence.corpus_indexing.pipeline.loader import decide, load_act, read_act, repair_act, _rows  # noqa: E402
+from backend.modules.legal_intelligence.corpus_indexing.pipeline.loader import decide, flag_map, load_act, read_act, repair_act, _rows  # noqa: E402
 from backend.modules.legal_intelligence.corpus_indexing.pipeline.sections import parse_structure  # noqa: E402
 from backend.modules.legal_intelligence.corpus_indexing.pipeline.xrefs import build_title_index, link_act  # noqa: E402
 
@@ -44,6 +44,8 @@ def main() -> int:
     cur = conn.cursor()
     cur.execute("SELECT DISTINCT act_id FROM sections WHERE quarantined UNION SELECT act_id FROM acts WHERE load_status <> 'complete'")
     todo_ids = {r[0] for r in cur.fetchall()}
+    cur.execute("SELECT section_key, text_flag FROM sections WHERE act_id IS NOT NULL")
+    db_flags: dict[str, str | None] = dict(cur.fetchall())
     dirs = sorted(d for d in config.OUTPUT_DIR.iterdir() if d.is_dir() and (d / "amendments.json").exists())
     info = {d: (rj(d / "ingest.json"), rj(d / "structure.json"), rj(d / "amendments.json")) for d in dirs}
     index = build_title_index([{"act_id": am["act_id"], "title": st.get("title")} for _, st, am in info.values()])
@@ -64,7 +66,12 @@ def main() -> int:
         if (d / "ocr.json").exists():
             tri["ocr"] = rj(d / "ocr.json")
         g = run_gate(ing, tri, meta, st, fr, am, xr, waivers)
-        if (old_am["act_id"] not in todo_ids and am["content_sha256"] == old_am["content_sha256"]
+        new_flags = flag_map(g)
+        # only sections that exist in the database: an Act whose output is on disk but was never loaded (e.g. the old Anti-Terrorism
+        # extract) must not be pulled in just because its flags differ from "nothing"
+        flag_changes = {k: (db_flags[f"{am['act_id']}:{k}"], new_flags.get(k)) for k in {u["key"] for u in am["sections"]}
+                        if f"{am['act_id']}:{k}" in db_flags and db_flags[f"{am['act_id']}:{k}"] != new_flags.get(k)}
+        if (old_am["act_id"] not in todo_ids and am["content_sha256"] == old_am["content_sha256"] and not flag_changes
                 and not any(f["reason_code"] == "contents_section_absent_from_pdf" for f in g["warnings"])):
             continue                                  # not quarantined/incomplete, nothing changed, nothing to record: untouched
         quarantine = g.get("quarantine")
@@ -96,6 +103,11 @@ def main() -> int:
             summary["would release"] += len(was - now)
             summary["would stay quarantined"] += len(was & now)
             summary["Acts affected"] += 1
+            summary["flags removed"] += sum(1 for o, n in flag_changes.values() if o and not n)
+            summary["flags added"] += sum(1 for o, n in flag_changes.values() if n and not o)
+            summary["flags changed"] += sum(1 for o, n in flag_changes.values() if o and n)
+            for k, (o, n) in sorted(flag_changes.items()):
+                print("  flag", f"{am['act_id']}:{k}", o, "->", n)
     if not a.dry:
         conn.commit()
     print(dict(summary))

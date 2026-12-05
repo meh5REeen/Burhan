@@ -29,14 +29,16 @@ def main() -> int:
             dirs[am["act_id"]] = (d, am)
     conn = connect()
     cur = conn.cursor()
-    cur.execute("""SELECT s.section_key, s.act_id, s.section_no, s.heading, s.text_flag FROM sections s WHERE s.text_flag IS NOT NULL ORDER BY s.act_id, s.ordinal""")
+    cur.execute("""SELECT s.section_key, s.act_id, s.section_no, s.heading, s.text_flag, v.text_verbatim
+                   FROM sections s LEFT JOIN section_versions v ON v.section_key = s.section_key AND v.is_current
+                   WHERE s.text_flag IS NOT NULL ORDER BY s.act_id, s.ordinal""")
     rows, by_flag = [], {}
-    for key, aid, no, heading, flag in cur.fetchall():
+    for key, aid, no, heading, flag, content in cur.fetchall():
         if a.act and a.act.upper() not in aid:
             continue
         d, am = dirs.get(aid, (None, None))
         unit = next((u for u in (am or {}).get("sections", []) if u["section_key"] == key), None)
-        page, spot = "", ""
+        page, spot, footnote_check = "", "", ""
         if unit:
             ing = json.loads((d / "ingest.json").read_text(encoding="utf-8"))
             st = json.loads((d / "structure.json").read_text(encoding="utf-8"))
@@ -49,9 +51,16 @@ def main() -> int:
                 pos = max(t.find("⟦%d⟧" % issue["marker"]), 0)
             spot = t[max(0, (pos or 0) - 40):(pos or 0) + 80].replace("\n", " ") if issue else ""
             kind = issue["kind"] if issue else ""
+            if issue and issue["kind"] == "marker_without_footnote":
+                # footnote numbers restart on every page, so list what each nearby page has: the one the marker sits on, and its neighbours
+                page = issue["page"]
+                fr = json.loads((d / "footnotes.json").read_text(encoding="utf-8"))
+                nums = {p["page"]: sorted(f["number"] for f in p["footnotes"]) for p in fr["pages"]}
+                footnote_check = "marker %s on p.%s | footnotes on p.%s: %s | p.%s: %s | p.%s: %s" % (
+                    issue["marker"], page, page - 1, nums.get(page - 1, []), page, nums.get(page, []), page + 1, nums.get(page + 1, []))
         else:
             ing, kind = {"relative_path": ""}, ""
-        rows.append({"section_key": key, "act_id": aid, "section_no": no, "heading": heading, "flag": flag, "issue": kind, "pdf": ing["relative_path"], "page": page, "spot": spot})
+        rows.append({"section_key": key, "act_id": aid, "section_no": no, "heading": heading, "flag": flag, "issue": kind, "pdf": ing["relative_path"], "page": page, "spot": spot, "footnote_check": footnote_check, "content": content or ""})
         by_flag[flag] = by_flag.get(flag, 0) + 1
     out = config.REPO_ROOT / "data" / "flagged_sections.csv"
     out.parent.mkdir(parents=True, exist_ok=True)

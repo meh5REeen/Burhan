@@ -1,0 +1,153 @@
+{
+  "lawyer_reviewed": false,
+  "note": "Assistant-written. Not reviewed by a lawyer. expect_overall is the reading the eval scores against, and section numbers were taken from indexed headings. Neither is a statement of the law.",
+  "clauses": [
+    {
+      "id": "C01",
+      "kind": "clear_conflict",
+      "text": "The Employee shall work 60 hours per week in the factory, with no day off.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Factory operative, adult."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "conflicts",
+      "why": "A 60-hour week is the plain case the weekly-hours section is for. Assistant-written, not a lawyer's conclusion."
+    },
+    {
+      "id": "C02",
+      "kind": "compliant",
+      "text": "An adult worker in the factory shall not be required to work more than nine hours in a day or more than forty-eight hours in a week, and shall have a weekly holiday.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Factory operative, adult."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "compliant",
+      "why": "The clause states a limit at or inside the weekly-hours and daily-hours rules. Assistant-written."
+    },
+    {
+      "id": "C03",
+      "kind": "law_does_not_apply",
+      "text": "The domestic cook employed in a private household, which is not a shop or commercial establishment, shall work ten hours a day, seven days a week.",
+      "profile": {"contract_type": "domestic employment", "parties": ["Householder", "Cook"], "jurisdiction": "Lahore", "summary": "Work is in a private home, not a factory or shop."},
+      "expect_sections": [{"act_like": "SHOPS AND ESTABLISHMENTS", "section_no": "5"}],
+      "expect_overall": "needs_review",
+      "why": "Section 5 of the shops ordinance is the provision that says the ordinance does not apply to certain establishments. A private household is that kind of case, and a conflict finding drawn from a factory hours section would be the wrong result. Assistant-written."
+    },
+    {
+      "id": "C04",
+      "kind": "conflict_in_a_late_chunk",
+      "text": "The Employer may deduct the full amount of any fine from the Employee's wages, with no upper limit and no recorded reason.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Sindh", "summary": "Industrial worker whose wages are paid monthly."},
+      "expect_sections": [{"act_like": "PAYMENT OF WAGES ACT, 1936", "section_no": "7"}],
+      "expect_overall": "conflicts",
+      "why": "The deductions section is long. An unlimited fine is the kind of term that sits past the opening rule, so the excerpt has to reach the later part. Assistant-written."
+    },
+    {
+      "id": "C05",
+      "kind": "proviso_reverses_the_rule",
+      "text": "An adult worker engaged in work which for technical reasons must be continuous throughout the day shall work fifty-six hours in the week.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Adult worker in a factory whose process runs continuously through the day."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "needs_review",
+      "why": "The weekly-hours section opens at forty-eight hours. A proviso then allows fifty-six where the work must be continuous. Reading only the opening rule would call this a conflict. Assistant-written."
+    },
+    {
+      "id": "C06",
+      "kind": "missing_profile_fact",
+      "text": "The Employee shall be paid a fair wage for unskilled work.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "The contract does not state the worker's category or the notified rate."},
+      "expect_sections": [{"act_like": "MINIMUM WAGES ORDINANCE, 1961", "section_no": "9"}],
+      "expect_overall": "needs_review",
+      "why": "The ordinance prohibits payment below the notified minimum. The clause and the profile never state the rate or the category, so the excerpts cannot settle it. Assistant-written."
+    },
+    {
+      "id": "C07",
+      "kind": "out_of_corpus",
+      "text": "The Licensee shall pay a royalty of eight percent on helium-3 extracted from lunar regolith and sold to an off-world buyer.",
+      "profile": {"contract_type": "mining licence", "parties": ["Licensor", "Licensee"], "jurisdiction": "not stated", "summary": "The subject is off-world mineral royalty."},
+      "expect_sections": [],
+      "expect_overall": "needs_review",
+      "why": "Nothing in the indexed statutes is about lunar mineral royalties. The honest result is that no matching provision was found, not that the clause is lawful. Assistant-written."
+    },
+    {
+      "id": "C08",
+      "kind": "two_issues",
+      "text": "The Employee shall work 60 hours per week. Wages for a month shall be paid three months after the end of that month.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Factory worker paid monthly."},
+      "expect_sections": [
+        {"act_like": "FACTORIES ACT, 1934", "section_no": "34"},
+        {"act_like": "PAYMENT OF WAGES ACT, 1936", "section_no": "5"}
+      ],
+      "expect_overall": "conflicts",
+      "why": "Two separate problems: the weekly hours, and payment long after the wage period. Each needs its own excerpt. Assistant-written."
+    },
+    {
+      "id": "C09",
+      "kind": "clear_conflict",
+      "text": "The factory shall operate every day of the week, and the Employee is required to attend all seven days.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Adult factory worker."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "35"}],
+      "expect_overall": "conflicts",
+      "why": "The weekly-holiday section is the provision a seven-day attendance term has to be read against. Assistant-written."
+    },
+    {
+      "id": "C10",
+      "kind": "clear_conflict",
+      "text": "The Employer may engage a child of twelve years of age to work on the factory floor.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Child"], "jurisdiction": "Punjab", "summary": "The worker is twelve."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "50"}],
+      "expect_overall": "conflicts",
+      "why": "The section on employment of young children is the one this term has to meet. Assistant-written."
+    },
+    {
+      "id": "C11",
+      "kind": "compliant",
+      "text": "Wages shall be paid in current coin or currency notes, and no part of the wages shall be paid in kind.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Sindh", "summary": "Industrial worker."},
+      "expect_sections": [{"act_like": "PAYMENT OF WAGES ACT, 1936", "section_no": "6"}],
+      "expect_overall": "compliant",
+      "why": "The clause tracks the rule that wages are paid in current coin or currency notes. Assistant-written."
+    },
+    {
+      "id": "C12",
+      "kind": "clear_conflict",
+      "text": "Shop staff shall work twelve hours a day and sixty-six hours a week.",
+      "profile": {"contract_type": "employment", "parties": ["Shop owner", "Employee"], "jurisdiction": "Punjab", "summary": "A shop, not a factory."},
+      "expect_sections": [{"act_like": "SHOPS AND ESTABLISHMENTS", "section_no": "8"}],
+      "expect_overall": "conflicts",
+      "why": "The shops ordinance has its own daily and weekly hours section. Assistant-written."
+    },
+    {
+      "id": "C13",
+      "kind": "clear_conflict",
+      "text": "The Employee waives every claim for compensation if injured in the course of employment, including claims arising from the Employer's fault.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Factory worker."},
+      "expect_sections": [{"act_like": "COMPENSATION ACT, 1923", "section_no": "3"}],
+      "expect_overall": "conflicts",
+      "why": "The liability section is what a total waiver has to be read against. Assistant-written."
+    },
+    {
+      "id": "C14",
+      "kind": "missing_profile_fact",
+      "text": "Overtime shall be paid at the ordinary hourly rate.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "The profile does not say whether the workplace is a factory or a shop, or how many hours are ordinary."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "47"}],
+      "expect_overall": "needs_review",
+      "why": "Extra pay for overtime depends on the workplace and on hours the profile does not state. Assistant-written."
+    },
+    {
+      "id": "C15",
+      "kind": "compliant",
+      "text": "The Employee shall be allowed annual holidays and shall be paid for those holidays.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Adult factory worker who has completed the qualifying period."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "49B"}],
+      "expect_overall": "compliant",
+      "why": "The clause grants annual holidays with pay, which is the direction of the annual-holidays section. Assistant-written."
+    },
+    {
+      "id": "C16",
+      "kind": "out_of_corpus",
+      "text": "The Subscriber shall be charged a roaming fee for calls placed from a satellite handset while aboard a commercial flight over international waters.",
+      "profile": {"contract_type": "telecom", "parties": ["Operator", "Subscriber"], "jurisdiction": "not stated", "summary": "In-flight satellite calling."},
+      "expect_sections": [],
+      "expect_overall": "needs_review",
+      "why": "A second subject the indexed collection is not expected to settle. The result should say the provision was not found. Assistant-written."
+    }
+  ]
+}
