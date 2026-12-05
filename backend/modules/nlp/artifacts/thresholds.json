@@ -1,0 +1,8 @@
+{
+ "T_RULE": 0.9,
+ "T_MODEL": 0.6,
+ "T_RULE_LOW": 0.6,
+ "T_MODEL_LOW": 0.3,
+ "T_NOISE": 0.8,
+ "TAU": 0.5
+}

@@ -1,0 +1,14 @@
+# NLP module: TRAINING, DATA BUILDING and EVALUATION dependencies. Never needed to run the backend.
+# Models were trained on Google Colab / Kaggle (see training/notebooks). Not installed or executed during integration.
+-r ../requirements.txt
+-r ../requirements-optional.txt
+datasets>=2.20,<5
+huggingface_hub>=0.24
+pandas
+pyarrow
+seqeval==1.2.2
+edlib==1.3.9.post1
+nltk>=3.8
+gliner>=0.2.7
+accelerate
+pytest-cov

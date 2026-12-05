@@ -1,0 +1,9 @@
+{"doc_id": "Sample", "source": "made-up example",
+ "pages": [{"page_no": 1, "width": 1000, "height": 1400, "lines": [
+  {"text": "RENT AGREEMENT", "bbox": [330, 80, 670, 120]},
+  {"text": "This Agreement is made on 5th March 2026 between Ahmed Khan s/o Bashir Khan,", "bbox": [100, 200, 900, 230]},
+  {"text": "hereinafter referred to as the Landlord, and Sara Ali, the Tenant.", "bbox": [100, 235, 820, 265]},
+  {"text": "1. The Tenant shall pay monthly rent of Rs. 50,000/- by the 5th day of each", "bbox": [100, 340, 900, 370]},
+  {"text": "month to the Landlord.", "bbox": [130, 375, 400, 405]},
+  {"text": "2. Either party may terminate this Agreement by giving two-month notice.", "bbox": [100, 480, 880, 510]},
+  {"text": "Page 1 of 1", "bbox": [430, 1300, 570, 1330]}]}]}

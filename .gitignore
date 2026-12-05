@@ -57,3 +57,27 @@ Thumbs.db
 # Editors
 .vscode/
 .idea/
+
+# NLP module (backend/modules/nlp): generated or local-only files, never committed.
+# NOT ignored on purpose: resources/*.yaml, schema/*.json, tests/ and tests/data fixtures, examples/sample_ocr.json,
+# artifacts/{line_tagger,ner}/ (LFS model.pt + config.json + train_log.json), artifacts/thresholds.json, configs/, notebooks/.
+/backend/modules/nlp/training/data/
+/backend/modules/nlp/evaluation/results_*.json
+/backend/modules/nlp/evaluation/out/
+# comparison / smoke-test checkpoints made by the training notebooks (only line_tagger/ and ner/ ship)
+/backend/modules/nlp/artifacts/*/
+!/backend/modules/nlp/artifacts/line_tagger/
+!/backend/modules/nlp/artifacts/ner/
+/backend/modules/nlp/**/checkpoint-*/
+/backend/modules/nlp/**/checkpoints/
+/backend/modules/nlp/**/runs/
+/backend/modules/nlp/**/wandb/
+/backend/modules/nlp/**/lightning_logs/
+/backend/modules/nlp/**/.cache/
+/backend/modules/nlp/**/.ipynb_checkpoints/
+# benchmark-only exports, notebook payload zips, and real documents (they hold personal data)
+/backend/modules/nlp/**/*.onnx
+/backend/modules/nlp/**/*.zip
+/backend/modules/nlp/**/*.pdf
+/backend/modules/nlp/**/sample_run/
+/backend/modules/nlp/**/real/

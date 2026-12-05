@@ -1,0 +1,1 @@
+{"model": "FacebookAI/xlm-roberta-base", "max_len": 256, "batch": 16, "grad_accum": 2, "lr_encoder": 3e-05, "lr_head": 0.001, "epochs": 4, "warmup": 0.1, "select": "val_macro_entity_f1", "seed": 42, "crf": true}

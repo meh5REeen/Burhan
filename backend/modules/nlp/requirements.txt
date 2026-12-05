@@ -1,0 +1,17 @@
+# NLP module (clause segmentation + NER): PRODUCTION RUNTIME dependencies only.
+# Install with: pip install -r backend/modules/nlp/requirements.txt   (already pulled in by requirements-dev.txt)
+# Install torch first (CPU build: pip install torch --index-url https://download.pytorch.org/whl/cpu).
+#
+# The original standalone project pinned transformers<5 (the models were trained on Colab with unrecorded versions).
+# The model-loading code was checked on transformers 5.23 / torch 2.15 with a randomly initialised model of the same
+# architecture (load_state_dict, forward, CRF decode all work). The shipped weights themselves are Git LFS objects and
+# could not be loaded in that check, so the range is left open: if a 4.x-trained checkpoint fails to load on 5.x,
+# pin transformers<5 for this module.
+numpy>=1.26
+pyyaml>=6.0
+jsonschema>=4.20
+rapidfuzz>=3.9
+torch>=2.3
+transformers>=4.44
+pytorch-crf==0.7.2     # the NER model has a CRF head ("crf": true in artifacts/ner/config.json)
+sentencepiece          # XLM-R tokenizer
