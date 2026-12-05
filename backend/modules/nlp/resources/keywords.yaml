@@ -1,0 +1,46 @@
+version: 1
+# Seed lexical resources. Source: spec section 6.10 (slot keywords, obligation triggers, relation cues).
+# Extended automatically by data_build/mine_lexicons.py (NLLB translation filtered by presence in D1).
+slots:
+  notice_period:
+    type: DURATION
+    en: [notice, terminate, termination, resign, resignation]
+    ur: [نوٹس, برخاست, ختم]
+  salary:
+    type: MONEY
+    en: [salary, wages, wage, remuneration]
+    ur: [تنخواہ, اجرت]
+  rent:
+    type: MONEY
+    en: [rent, monthly rent]
+    ur: [کرایہ]
+  deposit:
+    type: MONEY
+    en: [security deposit, deposit, advance]
+    ur: [زر ضمانت, ایڈوانس, پیشگی]
+  start_date:
+    type: DATE
+    en: [commence, commences, commenced, commencing, commencement, effective, starting, starts, start]
+    ur: [آغاز, شروع]
+  end_date:
+    type: DATE
+    en: [expire, expiry, expires, ending, end, until]
+    ur: [اختتام, ختم]
+obligation_triggers:
+  en: [shall, must, is required to, are required to, agrees to, undertakes to]
+  ur: [پابند ہوگا, پابند ہوں گے, کرے گا, ادا کرے گا, لازم ہے, ذمہ دار ہوگا]
+relation_cues:
+  CHILD_OF_son: ["s/o", "son of", "ولد"]
+  CHILD_OF_daughter: ["d/o", "daughter of", "بنت", "دختر"]
+  SPOUSE_OF: ["w/o", "wife of", "زوجہ"]
+  RESIDES_AT: ["r/o", "resident of", "ساکن", "سکنہ"]
+roles:
+  source: "seed generic legal-role vocabulary; extended by mine_lexicons.py from CUAD definition patterns"
+  en: [landlord, tenant, lessor, lessee, employer, employee, buyer, seller, purchaser, vendor,
+       borrower, lender, licensor, licensee, contractor, client, partner, guarantor, surety,
+       first party, second party, party of the first part, party of the second part, company, property owner, owner,
+       first part, second part, third party, first partner, second partner, third partner, vendee, party, parties, partners, mortgagor, mortgagee, donor, donee]
+  ur: [مالک مکان, کرایہ دار, کرایہ دار, مالک, آجر, ملازم, خریدار, فروخت کنندہ, بائع, مشتری,
+       قرض دہندہ, قرض دار, ضامن, فریق اول, فریق دوم, فریق ثانی, پہلا فریق, دوسرا فریق,
+       فریق دوئم, فریقین دوئم, فریقین دوم, فریقین اول, فریق سوم, فریقین, فریق, بیچنے والا, خریدنے والا,
+       شریک اول, شریک دوم, شریک دوئم, شریک سوم, شریک, شرکاء, بایع, واہب, موہوب الیہ, راہن, مرتہن]

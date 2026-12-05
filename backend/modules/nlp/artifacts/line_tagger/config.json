@@ -1,0 +1,1 @@
+{"model": "FacebookAI/xlm-roberta-base", "layout": true, "max_len": 192, "batch": 32, "lr": 2e-05, "epochs": 3, "warmup": 0.1, "weight_decay": 0.01, "class_weights": {"B": 2.0, "H": 2.0, "I": 1.0, "O": 1.0}, "select": "val_boundary_f1", "seed": 42}
