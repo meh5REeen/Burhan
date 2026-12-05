@@ -39,6 +39,7 @@ _ENACTING = re.compile(r"^(?:It\s+is\s+hereby\s+(?:enacted|enabled|ordained|decl
 _CHILD = re.compile(r"^\(\s*(\d{1,3}[A-Z]?|[a-z]{1,3}|[ivxl]{1,5}|[A-Z])\s*\)\s*")
 _LABEL_ONLY = re.compile(r"^\(\s*(\d{1,3}[A-Z]?|[a-z]{1,3}|[ivxl]{1,5})\s*\)\s*$")
 _BREAK_BEFORE = re.compile(r"^(Provided\b|Explanation\b|Illustrations?\b|\(\s*(\d{1,3}[A-Z]?|[a-z]{1,3}|[ivxl]{1,5})\s*\))", re.I)
+_LETTER_GROUP = re.compile(r"^[A-Z]\s*\.\s*[_—–-]+\s*[A-Z]")                  # "B.— Sentences which may be passed...": a lettered group heading between sections
 _ROMAN_PART = re.compile(r"^[IVXL]{1,6}\s*\.\s*[—–-]+\s*\S")       # "II.—RIGHTS TO PENSIONS": a part title without the word PART
 _CONTENT_NUM = re.compile(r"^(" + _NUM + r")(?:\s+(?:to|and)\s+(" + _NUM + r"))?\s*\.\s*(.*)$")
 
@@ -375,7 +376,7 @@ def parse_structure(lines: list[dict]) -> dict:
         tail_hier: list[str] = []
         trimmed = list(seg)
         j = len(trimmed)
-        while j > 1 and (_PART.match(trimmed[j - 1]["text"].strip()) or _is_part_title(trimmed, j - 1)):
+        while j > 1 and (_PART.match(trimmed[j - 1]["text"].strip()) or _LETTER_GROUP.match(trimmed[j - 1]["text"].strip()) or _is_part_title(trimmed, j - 1)):
             j -= 1
         if j < len(trimmed):
             tail_hier = _collect_hier([x["text"] for x in trimmed[j:]])
@@ -469,7 +470,7 @@ def _collect_hier(texts: list[str]) -> list[str]:
     out: list[str] = []
     for t in texts:
         t = t.strip()
-        if _PART.match(t):
+        if _PART.match(t) or _LETTER_GROUP.match(t):
             out.append(t)
         elif out and _is_upper_title(t) and " — " not in out[-1]:
             out[-1] = f"{out[-1]} — {t}"
@@ -496,7 +497,9 @@ def _build_section(c: Cand, seg: list[dict], hier: list[str], ordinal: int) -> d
     if not rest and len(seg) > 1:                  # split layout: heading is on the next line
         rest, skip = seg[1]["text"], 2
     # a heading can wrap onto the next line(s): keep reading until the ".—" terminator appears
-    if rest and not _TERM.search(rest) and not _STUB_HEAD.match(rest):
+    # Not when the first line already breaks "Heading. Body": the ".—" found by reading on would belong to the NEXT sub-heading
+    # ("B.— Sentences ...") and the section's own body would be swallowed into its heading (Code of Criminal Procedure s.30).
+    if rest and not _TERM.search(rest) and not _STUB_HEAD.match(rest) and not _HEAD_BODY_BREAK.search(rest):
         joined, k = rest, skip
         while k < len(seg) and k < skip + 3 and not _TERM.search(joined) and not _ROMAN_PART.match(seg[k]["text"].strip()):
             joined = f"{joined} {seg[k]['text'].strip()}"
@@ -538,6 +541,7 @@ def _build_section(c: Cand, seg: list[dict], hier: list[str], ordinal: int) -> d
     }
 
 
+_HEAD_BODY_BREAK = re.compile(r"(?<!\betc)(?<=[a-z)\]])\.\s+(?=[A-Z(])")     # a full stop after a lower-case word (not 'etc.'), then a capital: heading ends, body begins
 _HEAD_TOKEN = re.compile(r"⟦(\d{1,3})⟧\[|⟦(\d{1,3})⟧|\[|\]")
 
 
@@ -587,7 +591,11 @@ def _split_heading(rest: str) -> tuple[str, str]:
         return rest[:m.start()].strip().rstrip("."), rest[m.end():].strip()
     m = re.search(r"\]?\s*\.\s+(?=[A-Z(⟦])", rest) or re.search(r"\.(?=[A-Z][a-z])", rest)   # 2nd form: "Short title.This Act"
     if m and m.start() >= 2:
-        return rest[:m.start()].strip().strip("[]"), rest[m.end():].strip()
+        head = rest[:m.start()].strip()
+        # '2[Procedure in trial of cases]. The following...': the ']' that the pattern consumed closes a '[' inside the heading. Keep it
+        # there, otherwise the heading is left with an unclosed bracket that the section text is then blamed for.
+        closes = m.group().lstrip().startswith("]") and head.count("[") > head.count("]")
+        return head.strip("[]") + ("]" if closes else ""), rest[m.end():].strip()
     return rest.strip().rstrip(".").strip(), ""
 
 

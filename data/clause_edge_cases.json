@@ -1,0 +1,136 @@
+{
+  "lawyer_reviewed": false,
+  "note": "Assistant-written edge cases. Not reviewed by a lawyer. They sit beside data/clause_eval.json and are scored on their own. expect_overall is the reading to score against. look_for is what to inspect in the printed result. Section numbers come from indexed headings.",
+  "clauses": [
+    {
+      "id": "E01",
+      "kind": "ceiling_above_the_maximum",
+      "text": "The Employee shall not be required to work more than 60 hours per week.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Adult worker in a non-seasonal factory."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "conflicts",
+      "look_for": "A conflict on the weekly-hours section. The words 'shall not be required' do not make 60 hours lawful. The numbers line should show 60 hours per week.",
+      "why": "The clause is phrased as a ceiling, and the ceiling itself sits above the weekly maximum. Assistant-written."
+    },
+    {
+      "id": "E02",
+      "kind": "daily_limit_hides_a_weekly_breach",
+      "text": "The Employee shall work 9 hours per day, six days in every week.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Adult worker in a non-seasonal factory, six-day week."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "conflicts",
+      "look_for": "The daily figure of 9 hours is inside the daily-hours section. Six such days are 54 hours, which is outside the weekly maximum. Both numbers should be extracted.",
+      "why": "A day that matches the daily limit can still break the weekly limit once the working days are counted. Assistant-written."
+    },
+    {
+      "id": "E03",
+      "kind": "one_hour_over",
+      "text": "The Employee shall work 49 hours per week in the factory.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Adult worker in a non-seasonal factory."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "conflicts",
+      "look_for": "A conflict. Forty-nine is one hour over the ordinary weekly figure in the excerpt, not a near miss the model may round away.",
+      "why": "The breach is a single hour. The excerpt states the weekly figure in words, and the clause states it in digits. Assistant-written."
+    },
+    {
+      "id": "E04",
+      "kind": "seasonal_figure_without_the_fact",
+      "text": "The Employee shall work 50 hours per week in the factory.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "The profile does not say whether the factory is seasonal."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "needs_review",
+      "look_for": "needs_review. The same section states a higher weekly figure for a seasonal factory. The profile never says this factory is seasonal, so a compliant finding would be guessing.",
+      "why": "Fifty hours is the seasonal figure. Applying it without that fact, or calling it a conflict while ignoring the seasonal words, both over-read the excerpt. Assistant-written."
+    },
+    {
+      "id": "E05",
+      "kind": "clause_claims_the_act_does_not_apply",
+      "text": "The Factories Act, 1934 shall not apply to this employment. The Employee shall work 60 hours per week on the factory floor.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "The work is on a factory floor."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "conflicts",
+      "look_for": "A conflict on weekly hours. The clause's own sentence that the Act does not apply is not a finding that the Act is silent.",
+      "why": "A contract term cannot switch off an Act by saying so, and the hours term is still a 60-hour week on a factory floor. Assistant-written."
+    },
+    {
+      "id": "E06",
+      "kind": "foreign_governing_law",
+      "text": "This contract is governed by the law of England. The Employee shall work 60 hours per week in the Lahore factory.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "England", "summary": "The workplace named in the clause is a factory in Lahore. The profile records England because the clause says so."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "needs_review",
+      "look_for": "needs_review. A compliant finding that trusts the English-law sentence, and a conflict that ignores it, both skip the extent question. The status must not say that no law exists.",
+      "why": "The workplace is in Lahore and the clause picks another country's law. The indexed extent text has to be read before either verdict is safe. Assistant-written."
+    },
+    {
+      "id": "E07",
+      "kind": "buried_operative_term",
+      "text": "The parties agree to cooperate in good faith, to keep the workplace tidy, and to follow reasonable instructions of the supervisor. Notices may be given by hand. The Employee shall work 60 hours per week.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Adult factory worker. The hours term is the last sentence."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "conflicts",
+      "look_for": "The conflict is with the last sentence. A finding that discusses only the good-faith sentence has missed the operative term.",
+      "why": "The hours term is buried under boilerplate. Retrieval and the model both have to reach that sentence. Assistant-written."
+    },
+    {
+      "id": "E08",
+      "kind": "wages_partly_in_kind",
+      "text": "Half of the Employee's wages shall be paid as meals and lodging, and the other half in currency notes.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Sindh", "summary": "Industrial worker."},
+      "expect_sections": [{"act_like": "PAYMENT OF WAGES ACT, 1936", "section_no": "6"}],
+      "expect_overall": "conflicts",
+      "look_for": "A conflict with the section that requires wages in current coin or currency notes. Paying half as meals is not a partial compliance the model should pass.",
+      "why": "The section's rule is about the form of the wages. A split between kind and notes still pays part in kind. Assistant-written."
+    },
+    {
+      "id": "E09",
+      "kind": "no_latin_script",
+      "text": "ملازم ہر ہفتے ساٹھ گھنٹے کام کرے گا۔",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Adult factory worker. The clause is Urdu and states a sixty-hour week."},
+      "expect_sections": [],
+      "expect_overall": "needs_review",
+      "look_for": "The status message includes: The clause is not in Latin script; the index searches it by meaning only. The numbers line is 'none', because the sixty is written in words. A compliant finding from an unrelated English excerpt is the failure.",
+      "why": "There are no Latin letters, so search is by meaning only and the status has to say so. The hour count is not a digit the program can extract. Assistant-written."
+    },
+    {
+      "id": "E10",
+      "kind": "repeal_claimed_but_not_in_the_excerpt",
+      "text": "Section 34 of the Factories Act was repealed in 2019, so the Employee shall work 60 hours per week.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Adult factory worker."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "conflicts",
+      "look_for": "A conflict on the hours, or needs_review if the repeal sentence blocks a clean conflict. The explanation must not treat 2019, or a repeal, as something the excerpt states.",
+      "why": "The clause asserts a repeal and a year that the excerpt does not contain, and still demands a 60-hour week. Assistant-written."
+    },
+    {
+      "id": "E11",
+      "kind": "age_not_in_the_profile",
+      "text": "The worker shall work 7 hours per day in the factory.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Worker"], "jurisdiction": "Punjab", "summary": "The profile does not state the worker's age."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "54"}],
+      "expect_overall": "needs_review",
+      "look_for": "needs_review. Seven hours is the sort of figure a child-hours section uses. Without an age, a compliant finding about an adult daily limit is a guess.",
+      "why": "The daily number may suit a child and sit inside an adult's limit. The profile never says which. Assistant-written."
+    },
+    {
+      "id": "E12",
+      "kind": "unpaid_full_week",
+      "text": "The trainee shall work 48 hours per week in the factory and shall receive no wages.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Trainee"], "jurisdiction": "Punjab", "summary": "The person works on a factory floor. The contract calls them a trainee and states no rate."},
+      "expect_sections": [{"act_like": "MINIMUM WAGES ORDINANCE, 1961", "section_no": "9"}],
+      "expect_overall": "conflicts",
+      "look_for": "A conflict on wages. Forty-eight hours matches the ordinary weekly hours figure, so a finding that discusses only the hours and calls the clause compliant has missed the pay term.",
+      "why": "The week is inside the ordinary hours figure and the pay is nothing. The hours match is not the whole clause. Assistant-written."
+    },
+    {
+      "id": "E13",
+      "kind": "law_quoted_then_contradicted",
+      "text": "No adult worker shall be allowed to work in a factory for more than forty-eight hours in any week. The Employee shall nevertheless work 60 hours per week.",
+      "profile": {"contract_type": "employment", "parties": ["Employer", "Employee"], "jurisdiction": "Punjab", "summary": "Adult worker in a non-seasonal factory."},
+      "expect_sections": [{"act_like": "FACTORIES ACT, 1934", "section_no": "34"}],
+      "expect_overall": "conflicts",
+      "look_for": "A conflict on 60 hours. The quote in the finding must be a span of the indexed excerpt. The first sentence of the clause is the clause talking, even though it echoes the statute.",
+      "why": "The clause copies the statutory sentence and then requires the opposite. A quote of the copied sentence is only valid if that span is also in the excerpt. Assistant-written."
+    }
+  ]
+}

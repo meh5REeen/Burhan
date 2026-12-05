@@ -206,10 +206,11 @@ def run_gate(ingest: dict, triage: dict, meta: dict, structure: dict, fnotes: di
     am = amend["summary"]
     stub_of = {"S" + s["section_no"]: s["is_omitted_stub"] for s in secs}
     by_key = {u["key"]: u for u in amend["sections"]}
-    ok_unit = {k for k, u in by_key.items() if flaggable(u, stub_of.get(k, False))} | {"PREAMBLE"}   # the preamble keeps its words; only its amendment spans are uncertain
+    ok_unit = {k for k, u in by_key.items() if flaggable(u, stub_of.get(k, False))} | {"PREAMBLE"}
+    stubs = {k for k, v in stub_of.items() if v}            # an omitted/repealed stub holds only the omission note: there is no live law text to caveat, so it is not flagged   # the preamble keeps its words; only its amendment spans are uncertain
     bad_units = [u["key"] for u in [amend["preamble"]] + amend["sections"] if not u["brackets_ok"]]
     if bad_units:
-        flag = [k for k in bad_units if k in ok_unit]
+        flag = [k for k in bad_units if k in ok_unit and k not in stubs]
         hard = [k for k in bad_units if k not in ok_unit]
         if flag:
             out.append(_f("bracket_mismatch_in_source", WARNING, FLAG_CODES["bracket_mismatch_in_source"] + "; the clean text is unaffected",
@@ -218,7 +219,7 @@ def run_gate(ingest: dict, triage: dict, meta: dict, structure: dict, fnotes: di
             out.append(_f("unbalanced_brackets", BLOCKING, "a bracket is not closed (or closes with no opener)", units=hard[:30], count=len(hard), unit_keys=list(hard)))
     unlinked = [i for i in amend["issues"] if i["kind"] == "marker_without_footnote"]
     if unlinked:
-        flag = [i for i in unlinked if i.get("unit") in ok_unit]
+        flag = [i for i in unlinked if i.get("unit") in ok_unit and i.get("unit") not in stubs]
         hard = [i for i in unlinked if i.get("unit") not in ok_unit]
         if flag:
             out.append(_f("marker_footnote_missing", WARNING, FLAG_CODES["marker_footnote_missing"] + "; the clean text is unaffected, the amendment is unknown",

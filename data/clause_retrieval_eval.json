@@ -1,0 +1,416 @@
+{
+ "created": "2026-11-23",
+ "lawyer_reviewed": false,
+ "note": "Assistant-written. NOT reviewed by a lawyer. Each clause is in ordinary contract wording (deliberately NOT the statute's wording) and 'expect' lists the section(s) a reviewer would most plausibly check first, chosen from the indexed headings. It measures only whether retrieval FINDS those sections; it says nothing about what the law requires. 'tune' clauses may be used to choose a retrieval method; 'holdout' clauses are looked at once, at the end. contract_type was added 2026-11-30 by the assistant (the type a user would pick in the profile).",
+ "clauses": [
+  {
+   "id": "T01",
+   "split": "tune",
+   "topic": "non-compete",
+   "text": "The Employee shall not work for any competitor anywhere in Pakistan for ten years after leaving.",
+   "expect": [
+    "CONTRACT_ACT_1872:S27"
+   ],
+   "contract_type": "employment"
+  },
+  {
+   "id": "T02",
+   "split": "tune",
+   "topic": "liquidated damages",
+   "text": "If the Employee resigns, the Employee shall pay PKR 5,000,000 as liquidated damages.",
+   "expect": [
+    "CONTRACT_ACT_1872:S74"
+   ],
+   "contract_type": "employment"
+  },
+  {
+   "id": "T03",
+   "split": "tune",
+   "topic": "bar on courts",
+   "text": "No court shall have jurisdiction over any dispute arising from this agreement, and neither party may sue the other.",
+   "expect": [
+    "CONTRACT_ACT_1872:S28"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "T04",
+   "split": "tune",
+   "topic": "minor",
+   "text": "This agreement is made between the Company and Ali, who is 16 years old.",
+   "expect": [
+    "CONTRACT_ACT_1872:S11"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "T05",
+   "split": "tune",
+   "topic": "no consideration",
+   "text": "The Contractor promises to transfer the plot to the Buyer free of charge, with nothing given in return.",
+   "expect": [
+    "CONTRACT_ACT_1872:S25"
+   ],
+   "contract_type": "sale"
+  },
+  {
+   "id": "T06",
+   "split": "tune",
+   "topic": "indemnity",
+   "text": "The Contractor shall indemnify the Client against every loss caused by the Contractor's employees.",
+   "expect": [
+    "CONTRACT_ACT_1872:S124"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "T07",
+   "split": "tune",
+   "topic": "guarantee",
+   "text": "The Director personally guarantees repayment of the Company's loan if the Company defaults.",
+   "expect": [
+    "CONTRACT_ACT_1872:S126"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "T08",
+   "split": "tune",
+   "topic": "time of the essence",
+   "text": "Time is of the essence; if the Supplier misses the delivery date the Buyer may cancel the contract.",
+   "expect": [
+    "CONTRACT_ACT_1872:S55"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "T09",
+   "split": "tune",
+   "topic": "impossibility / force majeure",
+   "text": "Neither party is liable for failure to perform if prevented by war, flood or other events beyond its control.",
+   "expect": [
+    "CONTRACT_ACT_1872:S56"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "T10",
+   "split": "tune",
+   "topic": "coercion",
+   "text": "The Employee signed this agreement after being told he would be dismissed and reported to the police if he refused.",
+   "expect": [
+    "CONTRACT_ACT_1872:S15",
+    "CONTRACT_ACT_1872:S16"
+   ],
+   "contract_type": "employment"
+  },
+  {
+   "id": "T11",
+   "split": "tune",
+   "topic": "lease registration",
+   "text": "The Landlord leases the shop to the Tenant for ten years under this unregistered agreement.",
+   "expect": [
+    "TRANSFER_OF_PROPERTY_ACT_1882:S107",
+    "REGISTRATION_ACT_1908:S17"
+   ],
+   "contract_type": "lease"
+  },
+  {
+   "id": "T12",
+   "split": "tune",
+   "topic": "lease notice",
+   "text": "The Landlord may terminate the monthly tenancy at any time by giving three days' notice.",
+   "expect": [
+    "TRANSFER_OF_PROPERTY_ACT_1882:S106"
+   ],
+   "contract_type": "lease"
+  },
+  {
+   "id": "T13",
+   "split": "tune",
+   "topic": "goods sold as is",
+   "text": "The Seller gives no warranty of any kind and the goods are sold as is; the Buyer accepts all defects.",
+   "expect": [
+    "SALE_OF_GOODS_ACT_1930:S16",
+    "SALE_OF_GOODS_ACT_1930:S62"
+   ],
+   "contract_type": "sale"
+  },
+  {
+   "id": "T14",
+   "split": "tune",
+   "topic": "wage payment date",
+   "text": "Salary for each month shall be paid on the twentieth day of the following month.",
+   "expect": [
+    "THE_PAYMENT_OF_WAGES_ACT_1936:S5"
+   ],
+   "contract_type": "employment"
+  },
+  {
+   "id": "T15",
+   "split": "tune",
+   "topic": "fines from wages",
+   "text": "The Company may deduct PKR 2,000 from the salary for each late arrival.",
+   "expect": [
+    "THE_PAYMENT_OF_WAGES_ACT_1936:S7",
+    "THE_PAYMENT_OF_WAGES_ACT_1936:S8"
+   ],
+   "contract_type": "employment"
+  },
+  {
+   "id": "T16",
+   "split": "tune",
+   "topic": "arbitration",
+   "text": "All disputes shall be referred to a sole arbitrator appointed by the Company's Chief Executive.",
+   "expect": [
+    "ARBITRATION_ACT_1940:S3",
+    "ARBITRATION_ACT_1940:S4"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "T17",
+   "split": "tune",
+   "topic": "electronic signature",
+   "text": "The parties agree that this agreement may be signed electronically and an electronic signature shall be as valid as a handwritten one.",
+   "expect": [
+    "THE_ELECTRONIC_TRANSACTIONS_ORDINANCE_2002:S7"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "T18",
+   "split": "tune",
+   "topic": "stamping",
+   "text": "This agreement need not be stamped and shall be admissible in court as it is.",
+   "expect": [
+    "STAMP_ACT_1899:S35",
+    "STAMP_ACT_1899:S3"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "T19",
+   "split": "tune",
+   "topic": "removing a partner",
+   "text": "The majority of partners may remove any partner from the firm at any time without cause.",
+   "expect": [
+    "PARTNERSHIP_ACT_1932:S33"
+   ],
+   "contract_type": "partnership"
+  },
+  {
+   "id": "T20",
+   "split": "tune",
+   "topic": "specific performance",
+   "text": "If the Seller refuses to complete the sale, the Buyer may ask the court to compel the Seller to perform.",
+   "expect": [
+    "SPECIFIC_RELIEF_ACT_1877:S12"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H01",
+   "split": "holdout",
+   "topic": "non-compete",
+   "text": "After termination the Consultant may not provide similar services to any of the Company's clients within the country for five years.",
+   "expect": [
+    "CONTRACT_ACT_1872:S27"
+   ],
+   "contract_type": "employment"
+  },
+  {
+   "id": "H02",
+   "split": "holdout",
+   "topic": "penalty",
+   "text": "Should the Supplier deliver late, it shall pay a penalty of 25% of the contract price for each week of delay.",
+   "expect": [
+    "CONTRACT_ACT_1872:S74"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H03",
+   "split": "holdout",
+   "topic": "bar on courts",
+   "text": "The parties waive their right to bring any claim before any court of law.",
+   "expect": [
+    "CONTRACT_ACT_1872:S28"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H04",
+   "split": "holdout",
+   "topic": "minor",
+   "text": "The Tenant, a student aged seventeen, agrees to pay rent of PKR 30,000 per month.",
+   "expect": [
+    "CONTRACT_ACT_1872:S11"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H05",
+   "split": "holdout",
+   "topic": "no consideration",
+   "text": "The Seller gifts the car to the Buyer under this agreement and receives nothing in exchange.",
+   "expect": [
+    "CONTRACT_ACT_1872:S25"
+   ],
+   "contract_type": "sale"
+  },
+  {
+   "id": "H06",
+   "split": "holdout",
+   "topic": "indemnity",
+   "text": "The Vendor agrees to make good any loss suffered by the Company because of the Vendor's acts.",
+   "expect": [
+    "CONTRACT_ACT_1872:S124"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H07",
+   "split": "holdout",
+   "topic": "guarantee",
+   "text": "The Sponsor undertakes to pay the debt of the Borrower if the Borrower fails to pay.",
+   "expect": [
+    "CONTRACT_ACT_1872:S126"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H08",
+   "split": "holdout",
+   "topic": "time of the essence",
+   "text": "Delivery by 1 March is a fundamental condition; late delivery entitles the Buyer to refuse the goods.",
+   "expect": [
+    "CONTRACT_ACT_1872:S55"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H09",
+   "split": "holdout",
+   "topic": "impossibility",
+   "text": "If completion becomes impossible due to a natural disaster, the parties are released from their obligations.",
+   "expect": [
+    "CONTRACT_ACT_1872:S56"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H10",
+   "split": "holdout",
+   "topic": "undue influence",
+   "text": "The elderly Grantor transferred her house to her caretaker, who controlled all her medical care and finances.",
+   "expect": [
+    "CONTRACT_ACT_1872:S16"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H11",
+   "split": "holdout",
+   "topic": "lease registration",
+   "text": "The lessor grants a lease of the house for 15 years by an agreement that has not been registered.",
+   "expect": [
+    "TRANSFER_OF_PROPERTY_ACT_1882:S107",
+    "REGISTRATION_ACT_1908:S17"
+   ],
+   "contract_type": "lease"
+  },
+  {
+   "id": "H12",
+   "split": "holdout",
+   "topic": "lease notice",
+   "text": "The tenancy from month to month may be ended by the Landlord by seven days' notice.",
+   "expect": [
+    "TRANSFER_OF_PROPERTY_ACT_1882:S106"
+   ],
+   "contract_type": "lease"
+  },
+  {
+   "id": "H13",
+   "split": "holdout",
+   "topic": "excluding implied terms",
+   "text": "The Seller excludes all conditions and warranties, express or implied, as to the quality and fitness of the goods.",
+   "expect": [
+    "SALE_OF_GOODS_ACT_1930:S16",
+    "SALE_OF_GOODS_ACT_1930:S62"
+   ],
+   "contract_type": "sale"
+  },
+  {
+   "id": "H14",
+   "split": "holdout",
+   "topic": "wage period",
+   "text": "Wages shall be paid once every two months.",
+   "expect": [
+    "THE_PAYMENT_OF_WAGES_ACT_1936:S4",
+    "THE_PAYMENT_OF_WAGES_ACT_1936:S5"
+   ],
+   "contract_type": "employment"
+  },
+  {
+   "id": "H15",
+   "split": "holdout",
+   "topic": "deduction for damage",
+   "text": "The Employer may deduct the cost of any damaged machinery from the Employee's wages.",
+   "expect": [
+    "THE_PAYMENT_OF_WAGES_ACT_1936:S10"
+   ],
+   "contract_type": "employment"
+  },
+  {
+   "id": "H16",
+   "split": "holdout",
+   "topic": "arbitration",
+   "text": "Any dispute shall be settled by arbitration, and the arbitrator's decision shall be final.",
+   "expect": [
+    "ARBITRATION_ACT_1940:S3"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H17",
+   "split": "holdout",
+   "topic": "contract by email",
+   "text": "An agreement formed by exchange of emails shall satisfy any legal requirement that a contract be in writing.",
+   "expect": [
+    "THE_ELECTRONIC_TRANSACTIONS_ORDINANCE_2002:S4"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H18",
+   "split": "holdout",
+   "topic": "stamp duty",
+   "text": "The parties agree that no stamp duty is payable on this deed of sale.",
+   "expect": [
+    "STAMP_ACT_1899:S3"
+   ],
+   "contract_type": "commercial"
+  },
+  {
+   "id": "H19",
+   "split": "holdout",
+   "topic": "dissolving a partnership",
+   "text": "Either partner may dissolve the partnership at will by giving notice to the other.",
+   "expect": [
+    "PARTNERSHIP_ACT_1932:S43"
+   ],
+   "contract_type": "partnership"
+  },
+  {
+   "id": "H20",
+   "split": "holdout",
+   "topic": "specific performance",
+   "text": "The Buyer is entitled to a court order requiring delivery of the property in accordance with this agreement.",
+   "expect": [
+    "SPECIFIC_RELIEF_ACT_1877:S12"
+   ],
+   "contract_type": "commercial"
+  }
+ ]
+}

@@ -6,14 +6,32 @@
 Tabs: Search (keyword / meaning / combined, side by side), Browse (Act -> section -> verbatim, clean text, amendments, links, chunks),
 Database (counts, flagged sections, source gaps, table sizes, a read-only SQL box).
 """
+import hashlib
+import os
 import sys
 from pathlib import Path
 
 import pandas as pd
+import psycopg2
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+
+def _load_dotenv(path):
+    """Copy KEY=VALUE lines of .env into os.environ. A variable already set in the shell wins."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv(ROOT / ".env")
 
 from backend.database.postgresql import connect  # noqa: E402
 from backend.modules.legal_intelligence.corpus_indexing.pipeline.query import classify_query, search  # noqa: E402
@@ -22,9 +40,18 @@ st.set_page_config(page_title="Burhan corpus", layout="wide")
 
 
 @st.cache_resource
-def db():
+def _connect():
     conn = connect(autocommit=True)
     conn.set_session(readonly=True, autocommit=True)          # this page can never change the database
+    return conn
+
+
+def db():
+    """The shared read-only connection; reconnects if it was closed (database restarted, idle timeout)."""
+    conn = _connect()
+    if conn.closed:
+        _connect.clear()
+        conn = _connect()
     return conn
 
 
@@ -41,12 +68,19 @@ with st.spinner("Loading the embedding model (first page load only) ..."):
 
 
 def q(sql, args=None) -> pd.DataFrame:
-    conn = db()
-    try:
-        return pd.read_sql_query(sql, conn, params=args)
-    except Exception:
-        conn.rollback()
-        raise
+    for attempt in (1, 2):
+        conn = db()
+        try:
+            return pd.read_sql_query(sql, conn, params=args)
+        except (psycopg2.InterfaceError, psycopg2.OperationalError):
+            # the cached connection was closed (database restarted, idle timeout): drop it and reconnect once
+            _connect.clear()
+            if attempt == 2:
+                raise
+        except Exception:
+            if not conn.closed:
+                conn.rollback()
+            raise
 
 
 def show_result(i, r):
@@ -74,7 +108,7 @@ def show_result(i, r):
         st.text(r["text_verbatim"])
 
 
-tab_search, tab_browse, tab_db = st.tabs(["Search", "Browse", "Database"])
+tab_search, tab_judge, tab_browse, tab_db = st.tabs(["Search", "Clause judge", "Browse", "Database"])
 
 # ------------------------------------------------------------------ Search
 with tab_search:
@@ -104,6 +138,111 @@ with tab_search:
                 show_result(i, r)
     else:
         st.info("Type something above. Results show the verbatim law text; [!] marks sections whose source PDF has a broken bracket or footnote.")
+
+# ------------------------------------------------------------------ Clause judge
+def _section_labels(keys) -> dict:
+    if not keys:
+        return {}
+    df = q("""SELECT s.section_key, a.title, s.section_no, s.heading FROM sections s JOIN acts a ON a.act_id=s.act_id
+              WHERE s.section_key = ANY(%s)""", (list(keys),))
+    return {r.section_key: f"{r.title} §{r.section_no or '(schedule)'}" + (f" - {r.heading}" if r.heading else "") for r in df.itertuples()}
+
+
+with tab_judge:
+    from backend.modules.legal_intelligence.compliance.config import JudgeConfig, PROVIDERS
+    from backend.modules.legal_intelligence.compliance.llm.guard import EXTERNAL
+    from backend.modules.legal_intelligence.compliance.types import ClauseInput, ContractProfile
+
+    st.caption("Checks ONE contract clause against the indexed laws: retrieve candidate sections, one model call, then code verifies every quote. "
+               "Results are assistant-built and NOT legal advice. Nothing here writes to the database.")
+    j1, j2 = st.columns([3, 2])
+    clause_text = j1.text_area("Clause", height=140, placeholder="e.g. The Employee shall work 60 hours per week.")
+    with j2:
+        heading = st.text_input("Clause heading (optional)")
+        ctype = st.text_input("Contract type", value="employment")
+        jurisdiction = st.text_input("Jurisdiction stated in the contract (optional)", placeholder="e.g. Punjab, Pakistan")
+        summary = st.text_input("Contract summary (optional)")
+    p1, p2, p3, p4 = st.columns([2, 2, 1, 1])
+    env_provider = os.environ.get("LLM_PROVIDER", "fake")
+    provider = p1.selectbox("Provider", PROVIDERS, index=PROVIDERS.index(env_provider) if env_provider in PROVIDERS else PROVIDERS.index("fake"))
+    model = p2.text_input("Model", value=os.environ.get("LLM_MODEL", ""), placeholder="qwen3.5:9b  |  openai/gpt-oss-20b  (blank for fake)")
+    top_n = p3.number_input("Sections shown", 1, 12, 6)
+    no_cache = p4.checkbox("Skip cache", value=False)
+    external_ok = os.environ.get("ALLOW_EXTERNAL_LLM") == "1"
+    if provider in EXTERNAL:
+        if external_ok:
+            st.warning(f"EXTERNAL provider '{provider}': the clause text, the contract profile and the law excerpts in the prompt will be sent off this machine.")
+        else:
+            st.error(f"Provider '{provider}' is external and ALLOW_EXTERNAL_LLM is not set to 1 in the environment this page was started from. "
+                     "Set it, then restart the page. The page cannot enable it for you, on purpose.")
+    else:
+        st.caption("This provider does not send anything off this machine." if provider != "fake" else "fake: a canned empty answer, for testing the retrieval and display only.")
+    b1, b2 = st.columns(2)
+    show_clicked = b1.button("Show prompt (sends nothing)", disabled=not clause_text.strip())
+    judge_clicked = b2.button("Judge clause", type="primary", disabled=not clause_text.strip() or (provider in EXTERNAL and not external_ok))
+
+    if show_clicked or judge_clicked:
+        try:
+            cfg = JudgeConfig.from_env(provider=provider, model=model.strip(), top_n=int(top_n))
+        except (ValueError, TypeError) as exc:
+            st.error(str(exc))
+            st.stop()
+        clause = ClauseInput(hashlib.sha256(clause_text.encode("utf-8")).hexdigest()[:12], clause_text.strip(), heading.strip() or None)
+        profile = ContractProfile(ctype.strip() or "unspecified", (), jurisdiction.strip() or None, summary.strip() or None)
+        if show_clicked:
+            from backend.modules.legal_intelligence.compliance.judge import preview_prompt
+            with st.spinner("Searching and building the prompt ..."):
+                view = preview_prompt(db(), clause, profile, embedder(), cfg)
+            cos = "none" if view["best_cosine"] is None else f"{view['best_cosine']:.3f}"
+            st.write(f"Retrieval decision: **{view['decision']}**  |  best cosine {cos}  |  law text in prompt: {view['law_tokens']} tokens "
+                     f"(min_cosine {cfg.min_cosine}, weak_cosine {cfg.weak_cosine})")
+            if view.get("message"):
+                st.info(view["message"])
+            st.write("Sections retrieved (what the model would be shown)")
+            st.dataframe(pd.DataFrame([{"section": f"{c.act_title} §{c.section_no or '(schedule)'}", "heading": c.heading, "cosine": c.cosine,
+                                        "keyword rank": c.kw_rank, "stub": c.is_omitted_stub, "source flag": c.text_flag} for c in view["candidates"]]),
+                         use_container_width=True)
+            with st.expander("System prompt"):
+                st.text(view["system"])
+            with st.expander("User prompt (exactly what would be sent)", expanded=bool(view["user"])):
+                st.text(view["user"] or "(nothing: retrieval found nothing close enough, so there is no model call)")
+        else:
+            from backend.modules.legal_intelligence.compliance.judge import judge_clause
+            from backend.modules.legal_intelligence.compliance.llm.base import LLMError
+            from backend.modules.legal_intelligence.compliance.llm.factory import get_client
+            with st.spinner(f"Judging with {provider} ... (a 9B model on CPU can take a minute or more)"):
+                try:
+                    client = get_client(cfg)
+                    res = judge_clause(db(), clause, profile, embedder(), client=client, config=cfg, use_cache=not no_cache)
+                except LLMError as exc:
+                    st.error(str(exc))
+                    st.stop()
+            shout = {"conflicts": st.error, "compliant": st.success, "needs_review": st.warning}.get(res.overall, st.info)
+            shout(f"Overall: {res.overall}")
+            if res.provider == "fake":
+                st.info("The fake provider always answers 'no findings', so it can never say conflicts or compliant. It only proves retrieval, "
+                        "the prompt and this page work. Pick a real provider to judge.")
+            st.write(res.status_message)
+            labels = _section_labels(res.candidates_shown)
+            for i, f in enumerate(res.findings, 1):
+                tag = f"{i}. {f.verdict}  -  {labels.get(f.section_key, f.section_key)}" + (f"   (was {f.downgraded_from})" if f.downgraded_from else "")
+                with st.expander(tag, expanded=True):
+                    st.caption(f"quote check: {f.quote_location}" + ("" if f.quote_verified else "  -  NOT verified against the shown text"))
+                    st.write("Quote (printed text of the section):")
+                    st.text(f.verbatim_quote or f.quote)
+                    st.write("Why:  " + f.explanation)
+                    if f.warnings:
+                        st.warning("; ".join(f.warnings))
+            if not res.findings:
+                st.caption("The model returned no findings." if res.llm_called else "No model call was made.")
+            if res.error:
+                st.error("Error: " + res.error)
+            with st.expander("Sections the model was shown"):
+                for k in res.candidates_shown:
+                    st.write(f"- {labels.get(k, k)}  (`{k}`)")
+            cos = "none" if res.best_cosine is None else f"{res.best_cosine:.3f}"
+            st.caption(f"provider={res.provider}  model={res.model or '-'}  prompt={res.prompt_version}  model called={res.llm_called}  "
+                       f"from cache={res.cached}  best cosine={cos}  latency={res.latency_ms} ms")
 
 # ------------------------------------------------------------------ Browse
 with tab_browse:
