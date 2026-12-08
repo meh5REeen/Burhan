@@ -1,0 +1,11 @@
+ner:
+  model: FacebookAI/xlm-roberta-base
+  max_len: 256
+  batch: 16
+  grad_accum: 2
+  lr_encoder: 3.0e-5
+  lr_head: 1.0e-3
+  epochs: 4
+  warmup: 0.1
+  select: val_macro_entity_f1
+  seed: 42

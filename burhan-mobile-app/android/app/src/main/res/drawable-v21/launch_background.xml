@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown from the tap on the app icon until Flutter draws its first frame. It matches the splash screen
+     (lib/screens/splash.dart): white, with the folder 38dp from the left and centred vertically, so the
+     splash appears to load in place. Keep the two in step if either changes. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@android:color/white" />
+    <item
+        android:width="64dp"
+        android:height="51.2dp"
+        android:left="38dp"
+        android:gravity="start|center_vertical"
+        android:drawable="@drawable/launch_logo" />
+</layer-list>

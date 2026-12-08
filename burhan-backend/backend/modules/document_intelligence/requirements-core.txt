@@ -1,0 +1,7 @@
+# Packages the OCR pipeline imports at startup (Tesseract itself is a system program, see the Dockerfile).
+# The Qaari VLM (GPU) and Surya engines are optional and need requirements-phase1.txt; they are not required to run.
+numpy>=1.26
+pillow>=10.4
+opencv-python-headless>=4.10
+pymupdf>=1.24
+jiwer>=3.0

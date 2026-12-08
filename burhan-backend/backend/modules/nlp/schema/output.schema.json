@@ -1,0 +1,523 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BURHAN clause segmentation + NER output",
+  "type": "object",
+  "required": [
+    "doc_id",
+    "lang",
+    "pipeline_version",
+    "clauses",
+    "noise_segments",
+    "entities",
+    "relations",
+    "slots",
+    "obligations",
+    "summary"
+  ],
+  "properties": {
+    "doc_id": {
+      "type": "string"
+    },
+    "lang": {
+      "enum": [
+        "ur",
+        "en",
+        "mixed"
+      ]
+    },
+    "pipeline_version": {
+      "type": "string"
+    },
+    "clauses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "clause_id",
+          "parent_id",
+          "number",
+          "heading",
+          "text",
+          "start",
+          "end",
+          "line_ids",
+          "lang",
+          "seg_source",
+          "seg_conf"
+        ],
+        "properties": {
+          "clause_id": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "heading": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "line_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lang": {
+            "enum": [
+              "ur",
+              "en",
+              "mixed"
+            ]
+          },
+          "seg_source": {
+            "enum": [
+              "rule",
+              "model",
+              "rule+model",
+              "sat"
+            ]
+          },
+          "seg_conf": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "noise_segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "text",
+          "start",
+          "end",
+          "line_ids"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "line_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "ent_id",
+          "clause_id",
+          "type",
+          "text",
+          "start",
+          "end",
+          "value",
+          "source",
+          "conf"
+        ],
+        "properties": {
+          "ent_id": {
+            "type": "string"
+          },
+          "clause_id": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "PERSON",
+              "ORG",
+              "LOCATION",
+              "ROLE",
+              "ITEM",
+              "ID",
+              "CNIC",
+              "PHONE",
+              "DATE",
+              "MONEY",
+              "DURATION",
+              "PERCENT",
+              "AREA",
+              "PERIOD"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "value": {},
+          "source": {
+            "enum": [
+              "regex",
+              "model",
+              "rule"
+            ]
+          },
+          "conf": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "head",
+          "tail",
+          "alias"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "CHILD_OF",
+              "SPOUSE_OF",
+              "RESIDES_AT",
+              "HAS_ID",
+              "DEFINED_AS",
+              "HAS_ALIAS",
+              "HAS_ROLE",
+              "HAS_SHARE"
+            ]
+          },
+          "head": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "slots": {
+      "type": "object",
+      "properties": {
+        "notice_period": {
+          "$ref": "#/definitions/slot"
+        },
+        "salary": {
+          "$ref": "#/definitions/slot"
+        },
+        "rent": {
+          "$ref": "#/definitions/slot"
+        },
+        "deposit": {
+          "$ref": "#/definitions/slot"
+        },
+        "start_date": {
+          "$ref": "#/definitions/slot"
+        },
+        "end_date": {
+          "$ref": "#/definitions/slot"
+        }
+      }
+    },
+    "obligations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "clause_id",
+          "actor",
+          "trigger",
+          "action_text",
+          "deadline_ent"
+        ],
+        "properties": {
+          "clause_id": {
+            "type": "string"
+          },
+          "actor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "action_text": {
+            "type": "string"
+          },
+          "deadline_ent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "duty",
+              "prohibition"
+            ]
+          },
+          "actors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "title",
+        "agreement_date",
+        "place",
+        "parties",
+        "other_persons",
+        "organisations",
+        "property",
+        "money",
+        "shares",
+        "dates",
+        "durations",
+        "obligations",
+        "other_terms",
+        "blank_fields",
+        "witnesses"
+      ],
+      "properties": {
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agreement_date": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "party_id",
+              "roles",
+              "members"
+            ]
+          }
+        },
+        "other_persons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "alias",
+              "deceased",
+              "clause_ids"
+            ]
+          }
+        },
+        "organisations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "property": {
+          "type": "object",
+          "required": [
+            "identifiers",
+            "areas",
+            "locations",
+            "details"
+          ]
+        },
+        "money": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "amount",
+              "currency",
+              "purpose",
+              "frequency",
+              "text",
+              "context",
+              "clause_id"
+            ]
+          }
+        },
+        "shares": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "of",
+              "quantity",
+              "holders",
+              "clause_id"
+            ]
+          }
+        },
+        "dates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "date",
+              "meaning",
+              "text",
+              "context",
+              "clause_id"
+            ]
+          }
+        },
+        "durations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "amount",
+              "unit",
+              "meaning",
+              "text",
+              "context",
+              "clause_id"
+            ]
+          }
+        },
+        "obligations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "who",
+              "statement",
+              "deadline",
+              "clause_id"
+            ]
+          }
+        },
+        "other_terms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "who",
+              "statement",
+              "deadline",
+              "clause_id"
+            ]
+          }
+        },
+        "blank_fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "field",
+              "clause_id"
+            ]
+          }
+        },
+        "witnesses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "parent_or_spouse"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "slot": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "value",
+            "ent_id",
+            "clause_id"
+          ],
+          "properties": {
+            "value": {},
+            "ent_id": {
+              "type": "string"
+            },
+            "clause_id": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,48 @@
+# ===== Data: uploaded documents, OCR/analysis results, caches, models, database files. Never commit. =====
+data/
+**/data/
+*.db
+*.sqlite
+*.pgdata/
+
+# ===== Secrets and local settings =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+key.properties
+secrets/
+**/android/local.properties
+
+# ===== Backend (Python) =====
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+*.log
+
+# ===== Mobile app (Flutter / Dart) =====
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+**/android/.gradle/
+**/android/app/debug/
+**/android/app/release/
+*.apk
+*.aab
+
+# ===== IDE and OS =====
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

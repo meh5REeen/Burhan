@@ -1,0 +1,4 @@
+# NLP module: OPTIONAL inference extras. Not needed by default.
+# SaT sentence splitting for very long clauses (service/pipeline sat_model="sat-3l-sm", CLI --sat-model).
+# Off by default: it lowered clause-boundary F1 on validation data (0.924 -> 0.817, see docs/nlp/DECISIONS.md).
+wtpsplit>=2.0

@@ -1,0 +1,298 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'voice.dart';
+
+class AskScreen extends StatefulWidget {
+  const AskScreen({super.key});
+  @override
+  State<AskScreen> createState() => _AskScreenState();
+}
+
+class _AskScreenState extends State<AskScreen> {
+  final Map<String, List<ChatMsg>> _chats = {};
+  final TextEditingController _input = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  LegalDoc? _current(AppState s) {
+    final d = s.askDoc;
+    if (d != null) return s.byId(d.id);
+    final ready = s.readyDocs;
+    return ready.isEmpty ? null : ready.first;
+  }
+
+  Future<void> _send(String text, LegalDoc doc) async {
+    final q = text.trim();
+    if (q.isEmpty || _busy) return;
+    final repo = context.read<AppState>().repo;
+    final list = _chats.putIfAbsent(doc.id, () => []);
+    setState(() {
+      list.add(ChatMsg.user(q));
+      _busy = true;
+      _input.clear();
+    });
+    _toEnd();
+    final a = await repo.ask(doc.id, q);
+    if (!mounted) return;
+    setState(() {
+      list.add(ChatMsg.bot(a));
+      _busy = false;
+    });
+    _toEnd();
+  }
+
+  void _toEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.animateTo(_scroll.position.maxScrollExtent + 200, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      }
+    });
+  }
+
+  Future<void> _voice(LegalDoc doc) async {
+    final text = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => VoiceScreen(context: doc.title.toUpperCase())),
+    );
+    if (text != null && mounted) _send(text, doc);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final doc = _current(s);
+    final pending = s.takePending();
+    if (pending != null && doc != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _send(pending, doc));
+    }
+    final msgs = doc == null ? <ChatMsg>[] : (_chats[doc.id] ?? const <ChatMsg>[]);
+
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Ask', style: T.head(36)),
+                const SizedBox(width: 16),
+                if (doc != null) Flexible(child: _docPicker(s, doc)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: doc == null
+                ? Center(child: Text('Add a document to ask about it.', style: T.sans(16, c: C.muted)))
+                : ListView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(24, 6, 24, 20),
+                    children: [
+                      if (msgs.isEmpty) ...[
+                        Text('Ask about ${doc.title} in English or Urdu.', style: T.sans(17, c: C.muted, h: 1.35)),
+                        const SizedBox(height: 18),
+                        _suggestions(const ['Can they keep my whole deposit if I leave early?', 'What counts as a breach?', 'Explain the notice period'], doc),
+                      ],
+                      for (var i = 0; i < msgs.length; i++) _msg(msgs[i], doc, i == msgs.length - 1),
+                      if (_busy)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Row(children: [
+                            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: C.ink)),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text('Reading the letter…', style: T.sans(15, c: C.muted))),
+                          ]),
+                        ),
+                    ],
+                  ),
+          ),
+          if (doc != null) _inputBar(doc),
+        ],
+      ),
+    );
+  }
+
+  Widget _docPicker(AppState s, LegalDoc doc) {
+    final ready = s.readyDocs;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(padding: const EdgeInsets.only(left: 16), child: Tag('ABOUT', color: doc.kind.tint)),
+        PopupMenuButton<LegalDoc>(
+          color: Colors.white,
+          onSelected: s.setAskDoc,
+          itemBuilder: (_) => [
+            for (final d in ready)
+              PopupMenuItem(value: d, child: Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.sans(15, w: FontWeight.w600))),
+          ],
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
+            decoration: BoxDecoration(color: doc.kind.tint, borderRadius: BorderRadius.circular(10)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text(doc.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(16, w: FontWeight.w700))),
+              const SizedBox(width: 6),
+              const Icon(Icons.keyboard_arrow_down, size: 20),
+            ]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _suggestions(List<String> items, LegalDoc doc) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final t in items)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Tap(
+                  onTap: () => _send(t, doc),
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 260),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFD9D7D1)),
+                    ),
+                    child: Text(t, style: T.sans(15, w: FontWeight.w600)),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Widget _msg(ChatMsg m, LegalDoc doc, bool last) {
+    if (m.isUser) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 22, left: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(18)),
+          child: Text(m.text, style: T.sans(17.5, h: 1.3)),
+        ),
+      );
+    }
+    final a = m.answer!;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(a.headline, style: T.head(29).copyWith(letterSpacing: -1)),
+          const SizedBox(height: 8),
+          Text.rich(TextSpan(style: T.sans(18, h: 1.35), children: [
+            TextSpan(text: a.body),
+            for (var i = 0; i < a.citations.length; i++)
+              WidgetSpan(
+                alignment: PlaceholderAlignment.top,
+                child: Text('${i + 1}', style: T.sans(11, w: FontWeight.w800)),
+              ),
+          ])),
+          if (a.quote != null) ...[
+            const SizedBox(height: 18),
+            Padding(padding: const EdgeInsets.only(left: 14, right: 14), child: Tag(a.quoteRef ?? '')),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.black.withOpacity(0.04))),
+              child: Text(a.quote!, style: T.sans(16, h: 1.4)),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < a.citations.length; i++)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
+                  decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(10)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(
+                      width: 20,
+                      height: 20,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(4)),
+                      child: Text('${i + 1}', style: T.sans(12, w: FontWeight.w700, c: Colors.white)),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(a.citations[i].label, style: T.sans(15, w: FontWeight.w600))),
+                    if (a.citations[i].verified) ...[
+                      const SizedBox(width: 6),
+                      const Icon(Icons.check_circle_outline, size: 16, color: C.green),
+                    ],
+                  ]),
+                ),
+            ],
+          ),
+          if (last && a.followUps.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _suggestions(a.followUps, doc),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _inputBar(LegalDoc doc) => Container(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        color: Colors.white,
+        child: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _input,
+          builder: (_, v, __) {
+            final has = v.text.trim().isNotEmpty;
+            return Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 56,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(12)),
+                    alignment: Alignment.center,
+                    child: TextField(
+                      controller: _input,
+                      onSubmitted: (t) => _send(t, doc),
+                      textInputAction: TextInputAction.send,
+                      style: T.sans(17),
+                      decoration: InputDecoration(
+                        border: InputBorder.none,
+                        isCollapsed: true,
+                        hintText: 'Ask in English or Urdu',
+                        hintStyle: T.sans(17, c: C.muted),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Tap(
+                  onTap: () => has ? _send(_input.text, doc) : _voice(doc),
+                  child: Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(12)),
+                    child: Icon(has ? Icons.arrow_upward : Icons.mic_none, color: Colors.white, size: 26),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+}
