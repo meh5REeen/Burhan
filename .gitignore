@@ -46,3 +46,4 @@ build/
 *.iml
 .DS_Store
 Thumbs.db
+burhan-backend/backend/modules/nlp/artifacts/**/model.pt
