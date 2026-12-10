@@ -45,7 +45,7 @@ Thumbs.db
 
 # Ingestion pipeline outputs (generated, large). Hand-written eval inputs are kept: tests and eval scripts read them.
 /temp_data/*
-
+tempdata/*
 !/temp_data/clause_eval.json
 !/temp_data/clause_edge_cases.json
 !/temp_data/clause_retrieval_eval.json
