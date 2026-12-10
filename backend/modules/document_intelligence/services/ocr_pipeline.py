@@ -186,8 +186,13 @@ class DocumentOCRPipeline:
         ocr_engine: str = DEFAULT_OCR_ENGINE,
         gemini_api_key: Optional[str] = None,
         language: str = "auto",
+        known_pages: Optional[dict[int, PageResult]] = None,
+        on_page: Optional[Callable[[int, int, PageResult], None]] = None,
     ) -> DocumentResult:
         """
+        known_pages: pages already read in an earlier, interrupted run (page number -> result); they are not read again.
+        on_page(page_number, page_total, result): called after each page of a PDF or image file, e.g. to show
+        progress and keep the page in case the run is interrupted.
         ocr_engine: "tesseract" (default, local), "qaari" (local VLM) or
         "gemini" (cloud, opt-in). Only pages that need OCR use the engine;
         digital text layers never do.
@@ -208,7 +213,7 @@ class DocumentOCRPipeline:
         # Request-scoped engine: a per-request key must not outlive this call
         self._gemini = GeminiOCREngine(api_key=gemini_api_key) if ocr_engine == "gemini" else None
         try:
-            return self._extract(Path(path), progress, ocr_engine)
+            return self._extract(Path(path), progress, ocr_engine, known_pages or {}, on_page)
         finally:
             self._gemini = None
             self._language = "auto"
@@ -380,7 +385,10 @@ class DocumentOCRPipeline:
             line_count=text.count("\n") + 1 if text else 0,
         )
 
-    def _extract(self, path: Path, progress: Optional[ProgressCallback], ocr_engine: str) -> DocumentResult:
+    def _extract(self, path: Path, progress: Optional[ProgressCallback], ocr_engine: str,
+                 known: Optional[dict[int, PageResult]] = None,
+                 on_page: Optional[Callable[[int, int, PageResult], None]] = None) -> DocumentResult:
+        known = known or {}
         if not path.exists():
             raise FileNotFoundError(path)
         ext = path.suffix.lower()
@@ -389,44 +397,62 @@ class DocumentOCRPipeline:
         log = progress or (lambda msg: None)
         start = time.time()
         if ext == ".pdf":
-            pages = self._extract_pdf(path, log, ocr_engine)
+            pages = self._extract_pdf(path, log, ocr_engine, known, on_page)
         elif ext == ".docx":
             pages = self._extract_docx(path)
         else:
-            pages = self._extract_image_file(path, log, ocr_engine)
+            pages = self._extract_image_file(path, log, ocr_engine, known, on_page)
         return DocumentResult(filename=path.name, file_type=ext.lstrip("."), pages=pages,
                               processing_time_seconds=round(time.time() - start, 2))
 
-    def _extract_pdf(self, path: Path, log: ProgressCallback, ocr_engine: str) -> list[PageResult]:
+    def _extract_pdf(self, path: Path, log: ProgressCallback, ocr_engine: str,
+                     known: Optional[dict[int, PageResult]] = None,
+                     on_page: Optional[Callable[[int, int, PageResult], None]] = None) -> list[PageResult]:
         import pymupdf
 
+        known = known or {}
         results = []
         with pymupdf.open(path) as doc:
             if doc.needs_pass:
                 raise ValueError("PDF is password-protected")
+            total = doc.page_count
             for i, page in enumerate(doc, start=1):
+                if i in known:
+                    log(f"Page {i}/{total}: read in an earlier run")
+                    results.append(known[i])
+                    continue
                 t0 = time.time()
                 text = page.get_text()
                 if not self.force_ocr and is_usable_text(text):
-                    log(f"Page {i}/{doc.page_count}: digital text layer")
+                    log(f"Page {i}/{total}: digital text layer")
                     clean = normalize_urdu_text(text)
                     results.append(PageResult(i, "digital_text", clean, detect_script(clean),
                                               round(time.time() - t0, 2), line_count=clean.count("\n") + 1))
-                    continue
-                log(f"Page {i}/{doc.page_count}: no usable text layer -> OCR")
-                pix = page.get_pixmap(dpi=self.dpi)
-                image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-                results.append(self._ocr_page(image, i, ocr_engine))
-                log(f"Page {i}/{doc.page_count}: done in {results[-1].processing_time_seconds}s")
+                else:
+                    log(f"Page {i}/{total}: no usable text layer -> OCR")
+                    pix = page.get_pixmap(dpi=self.dpi)
+                    image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                    results.append(self._ocr_page(image, i, ocr_engine))
+                    log(f"Page {i}/{total}: done in {results[-1].processing_time_seconds}s")
+                if on_page:
+                    on_page(i, total, results[-1])
         return results
 
-    def _extract_image_file(self, path: Path, log: ProgressCallback, ocr_engine: str) -> list[PageResult]:
+    def _extract_image_file(self, path: Path, log: ProgressCallback, ocr_engine: str,
+                            known: Optional[dict[int, PageResult]] = None,
+                            on_page: Optional[Callable[[int, int, PageResult], None]] = None) -> list[PageResult]:
+        known = known or {}
         with Image.open(path) as img:
             frames = [f.convert("RGB") for f in ImageSequence.Iterator(img)]  # multi-page TIFF
         results = []
         for i, frame in enumerate(frames, start=1):
+            if i in known:
+                results.append(known[i])
+                continue
             log(f"Image page {i}/{len(frames)} -> OCR")
             results.append(self._ocr_page(frame, i, ocr_engine))
+            if on_page:
+                on_page(i, len(frames), results[-1])
         return results
 
     def _extract_docx(self, path: Path) -> list[PageResult]:

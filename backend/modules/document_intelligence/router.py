@@ -2,8 +2,9 @@
 FastAPI routes for the Document Intelligence (OCR) module.
 
 Mount in the main app with:
-    from backend.modules.document_intelligence.router import router
-    app.include_router(router)
+    from backend.modules.document_intelligence.router import health_router, router
+    app.include_router(router, dependencies=[...])   # /extract: the host app decides who may use it
+    app.include_router(health_router)                # engine status: always open
 """
 
 import shutil
@@ -20,6 +21,7 @@ from .service import extract_document, get_pipeline
 from .services.ocr_pipeline import SUPPORTED_EXTENSIONS
 
 router = APIRouter(prefix="/api/v1/documents", tags=["Document Intelligence"])
+health_router = APIRouter(prefix="/api/v1/documents", tags=["Document Intelligence"])
 
 # One document at a time: OCR saturates the CPU (Tesseract ensemble) or GPU (Qaari).
 _gpu_lock = threading.Lock()
@@ -89,7 +91,7 @@ async def extract(
     return result
 
 
-@router.get("/health", summary="OCR engine status")
+@health_router.get("/health", summary="OCR engine status")
 def health():
     pipeline = get_pipeline()
     try:

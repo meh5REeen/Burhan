@@ -15,7 +15,7 @@ warnings.filterwarnings("ignore")
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
-from .router import router
+from .router import health_router, router
 from .service import get_pipeline
 
 STATIC = Path(__file__).parent / "static"
@@ -36,6 +36,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(router)
+app.include_router(health_router)
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
