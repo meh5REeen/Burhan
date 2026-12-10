@@ -180,6 +180,9 @@ def _keyword_hits(cur, words: list[str], base: str, w: str, args: list, limit: i
     search result stays the same set of keys."""
     hits: list[dict] = []
     seen: set[str] = set()
+    # A word written twice adds nothing to either pass, but ts_rank_cd pays for every repeat on every matching section
+    # (a long clause repeats ~30% of its words). Same rows, order and scores on every clause of the stored documents.
+    words = list(dict.fromkeys(words))
     for pass_no, ts_query in enumerate((" & ".join(words), " | ".join(words))):
         cap = " AND length(v.text_clean) <= %s" if pass_no == 0 else ""                  # see ALL_WORDS_MAX_CHARS
         cur.execute(f"""{base}, ts_rank_cd(v.tsv, to_tsquery('english', %s), 4) AS score

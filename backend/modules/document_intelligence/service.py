@@ -30,6 +30,8 @@ def extract_document(
     ocr_engine: str = "tesseract",
     gemini_api_key: Optional[str] = None,
     language: str = "auto",
+    known_pages: Optional[dict] = None,
+    on_page=None,
 ) -> DocumentResult:
     """
     Extract English/Urdu text from a PDF, image or DOCX file.
@@ -46,6 +48,7 @@ def extract_document(
     pipeline.force_ocr = force_ocr
     try:
         return pipeline.extract(path, progress=progress, ocr_engine=ocr_engine,
-                                gemini_api_key=gemini_api_key, language=language)
+                                gemini_api_key=gemini_api_key, language=language,
+                                known_pages=known_pages, on_page=on_page)
     finally:
         pipeline.force_ocr = previous

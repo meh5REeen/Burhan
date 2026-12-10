@@ -17,5 +17,27 @@ services:
       timeout: 3s
       retries: 10
 
+  api:
+    build: .
+    container_name: burhan-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-burhan}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-burhan_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-burhan}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - burhan_userdata:/app/data
+    restart: unless-stopped
+
 volumes:
   burhan_pgdata:
+  burhan_userdata:

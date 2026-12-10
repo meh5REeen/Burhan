@@ -170,3 +170,32 @@ data/           generated outputs and eval sets
 tests/          api, integration, evals, fixtures
 docs/, plans/   documentation and plans
 ```
+
+## 11. Run the API (integrated system)
+
+The FastAPI service in `backend/main.py` runs the whole pipeline for the mobile app:
+OCR -> clause segmentation -> NER -> law-grounded clause checks -> explanation, plus Q&A and quiz.
+
+```powershell
+docker compose up -d --build        # PostgreSQL + API on http://localhost:8000
+Invoke-RestMethod http://localhost:8000/health
+```
+
+Interactive documentation: http://localhost:8000/docs
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/documents` | Upload pages (multipart `files`) and start the analysis |
+| `GET /api/v1/documents` | This device's documents |
+| `GET /api/v1/documents/{id}/status` | Progress (the app polls this) |
+| `GET /api/v1/documents/{id}/analysis` | Clauses, risks, findings (ready documents) |
+| `GET /api/v1/documents/{id}/pages`, `/pages/{n}` | Page-by-page text |
+| `POST /api/v1/documents/{id}/ask` | Question about the document, with citations |
+| `GET /api/v1/documents/{id}/quiz` | Multiple-choice questions |
+| `PATCH /api/v1/documents/{id}`, `DELETE ...`, `POST .../retry` | Rename, delete, retry a failed analysis |
+| `POST /api/v1/documents/extract` | OCR only (debugging) |
+
+Documents are scoped to the `X-Device-Id` header sent by the app.
+
+Pipeline and stage outputs are stored per document in `user_document_results`, so a retry resumes from the failed stage.
+Setup for a laptop: see `SETUP.md`. The Flutter client lives in `mobile-app/`.

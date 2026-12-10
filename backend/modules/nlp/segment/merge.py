@@ -79,6 +79,14 @@ def build_segments(lines: list[str], hits: list[RuleHit], probs: list[dict] | No
         if blank:
             b = False
         if b:
+            if _section_title_then_first_sub(cur, h, lines, i):
+                # "5. Confidentiality" then "5.1 The Employee shall not ...": the title heads its first sub-clause
+                cur.heading = _strip_number(lines[cur.first])
+                cur.hdr_end = cur.first
+                cur.last = i
+                cur.number = h.label
+                cur.seg_source, cur.seg_conf = src, max(cur.seg_conf, conf)
+                continue
             heading_only = (cur is not None and cur.kind == "clause" and cur.heading is not None
                             and cur.hdr_end is not None and cur.last == cur.hdr_end and cur.number is None)
             if heading_only and h.kind in ("num", "alpha", "roman") and not h.is_heading:
@@ -106,6 +114,26 @@ def build_segments(lines: list[str], hits: list[RuleHit], probs: list[dict] | No
     close()
     # headings that stand alone as H lines: attach to the following clause (merge two segments)
     return _opening_and_closing(_attach_headings(segs, lines), lines)
+
+
+_NUM_PREFIX = re.compile(r"^\s*(?:(?:clause|section|article)\s+)?\d+(?:\.\d+){0,3}[\.\):]?\s+", re.I)
+
+
+def _strip_number(line: str) -> str:
+    return _NUM_PREFIX.sub("", line, count=1).strip()
+
+
+def _section_title_then_first_sub(cur: Segment | None, h: RuleHit, lines: list[str], i: int) -> bool:
+    """True when `cur` is only a numbered section title ("5. Confidentiality & Covenants") and line i opens its first
+    sub-clause ("5.1 ..."). The title alone is not a clause the reader can act on."""
+    if cur is None or cur.kind != "clause" or cur.number is None or cur.heading is not None:
+        return False
+    if h.kind != "num" or not h.label or h.level != cur.level + 1 or not h.label.startswith(cur.number + "."):
+        return False
+    if any(lines[k].strip() for k in range(cur.first + 1, i)):
+        return False
+    title = _strip_number(lines[cur.first])
+    return 0 < len(title.split()) <= 12 and len(title) <= 90 and title[-1] not in ".;,،۔"
 
 
 def _attach_headings(segs: list[Segment], lines: list[str]) -> list[Segment]:

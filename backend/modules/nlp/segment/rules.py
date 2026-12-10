@@ -101,7 +101,7 @@ def detect(lines: list[str]) -> list[RuleHit]:
             hits.append(RuleHit("noise", conf=0.9, is_noise=True))
             continue
         m = EN_NUM.match(t) or UR_NUM.match(t)
-        if m and not re.match(r"^\s*\d{4}\b\s*$", s):
+        if m and not re.match(r"^\s*\d{4}\b\s*$", s) and _plausible_number(m.group(1), t):
             parts = [int(x) for x in m.group(1).split(".")]
             level = len(parts) - 1
             conf = _num_conf(st, parts)
@@ -133,6 +133,20 @@ def detect(lines: list[str]) -> list[RuleHit]:
             continue
         hits.append(RuleHit())
     return hits
+
+
+_SEP_AFTER_NUM = re.compile(r"^\s*(?:(?:clause|section|article|شق|دفعہ|شرط|نمبر)\s*)?\d+(?:\.\d+)*\s*[\.\):۔\-]", re.I)
+
+
+def _plausible_number(tok: str, line: str) -> bool:
+    """A year or a large figure that starts a wrapped line ("2017 of Pakistan, having ...") is not clause numbering.
+    Taking it as numbering would also derail the sequence check, so every real clause number after it looks wrong."""
+    parts = [int(x) for x in tok.split(".")]
+    if any(x >= 1000 for x in parts):
+        return False
+    if len(parts) == 1 and parts[0] >= 100 and not _SEP_AFTER_NUM.match(line):
+        return False
+    return True
 
 
 def _num_conf(st: _State, parts: list[int]) -> float:

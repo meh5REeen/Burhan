@@ -127,14 +127,42 @@ def _prepare_project_tessdata(cmd: str) -> bool:
         shutil.copy2(repo_model, target)
     eng = PROJECT_TESSDATA / "eng.traineddata"
     if not eng.exists():
-        system_eng = Path(cmd).resolve().parent / "tessdata" / "eng.traineddata"
-        prefix = os.environ.get("TESSDATA_PREFIX")
-        candidates = [system_eng] + ([Path(prefix) / "eng.traineddata"] if prefix else [])
-        src = next((c for c in candidates if c.exists()), None)
+        src = next((d / "eng.traineddata" for d in system_tessdata_dirs(cmd) if (d / "eng.traineddata").exists()), None)
         if src is None:
             return False
         shutil.copy2(src, eng)
     return True
+
+
+_LANG_DIR = re.compile(r'"([^"]+)"')
+
+
+def system_tessdata_dirs(cmd: str) -> list[Path]:
+    """Folders where this Tesseract install may keep its own language files, most likely first.
+    Windows puts them next to the program; Linux packages use /usr/share/tesseract-ocr/<version>/tessdata,
+    which Tesseract itself reports in the first line of `--list-langs`."""
+    dirs: list[Path] = []
+    try:
+        out = subprocess.run([cmd, "--list-langs"], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        m = _LANG_DIR.search((out.stdout + out.stderr).splitlines()[0] if (out.stdout + out.stderr).strip() else "")
+        if m:
+            dirs.append(Path(m.group(1)))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    prefix = os.environ.get("TESSDATA_PREFIX")
+    if prefix:
+        dirs += [Path(prefix), Path(prefix) / "tessdata"]
+    dirs.append(Path(cmd).resolve().parent / "tessdata")
+    for base in (Path("/usr/share/tesseract-ocr"), Path("/usr/local/share/tesseract-ocr")):
+        if base.is_dir():
+            dirs += sorted(base.glob("*/tessdata"), reverse=True)
+    dirs += [Path("/usr/share/tessdata"), Path("/usr/local/share/tessdata"), Path("/opt/homebrew/share/tessdata")]
+    seen, out_dirs = set(), []
+    for d in dirs:
+        if str(d) not in seen:
+            seen.add(str(d))
+            out_dirs.append(d)
+    return out_dirs
 
 
 class TesseractLineReader:
@@ -154,7 +182,13 @@ class TesseractLineReader:
         self.cmd = cmd or find_tesseract()
         if not self.cmd:
             raise RuntimeError("Tesseract not found. Install it or set TESSERACT_CMD.")
-        self.workers = workers or max(2, min(8, (os.cpu_count() or 4) // 2))
+        # Several Tesseract processes run at once (one per size/mode of the Urdu ensemble). Left alone, each also
+        # starts a thread per core, so 4 processes fight over the CPU. OCR_TESSERACT_THREADS caps the threads of each
+        # process (OMP_THREAD_LIMIT; empty = Tesseract's own choice); OCR_TESSERACT_WORKERS sets how many processes.
+        # Neither changes what is read: the same lines come out, only the scheduling differs.
+        env_workers = os.environ.get("OCR_TESSERACT_WORKERS", "").strip()
+        self.workers = workers or (int(env_workers) if env_workers else max(2, min(8, (os.cpu_count() or 4) // 2)))
+        self.threads = os.environ.get("OCR_TESSERACT_THREADS", "1").strip()
         urdu_model = urdu_model or os.environ.get("OCR_URDU_MODEL")
         tessdata_dir = tessdata_dir or os.environ.get("OCR_TESSDATA_DIR")
         if not urdu_model:
@@ -171,6 +205,9 @@ class TesseractLineReader:
 
     def _base_cmd(self) -> list[str]:
         return [self.cmd] + (["--tessdata-dir", self.tessdata_dir] if self.tessdata_dir else [])
+
+    def _env(self) -> dict | None:
+        return {**os.environ, "OMP_THREAD_LIMIT": self.threads} if self.threads else None
 
     def available_languages(self) -> set[str]:
         out = subprocess.run(self._base_cmd() + ["--list-langs"], capture_output=True, text=True, encoding="utf-8")
@@ -208,7 +245,7 @@ class TesseractLineReader:
                                        # setting, not the "tsv" config name: config files are looked up in
                                        # the tessdata folder, and a project tessdata folder has no configs/
                                        "-c", "tessedit_create_tsv=1"],
-                                      capture_output=True, text=True, encoding="utf-8")
+                                      capture_output=True, text=True, encoding="utf-8", env=self._env())
                 if proc.returncode == 0:
                     break
         if proc.returncode != 0:
