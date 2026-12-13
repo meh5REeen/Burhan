@@ -120,7 +120,10 @@ def answer_question(client, question: str, clause_hits: list[dict], law_hits: li
         excerpts[key] = h
         lines.append(f"[{key}] {h['label']}:\n{h['text']}")
     user = f"QUESTION: {question}\n\nEXCERPTS:\n\n" + "\n\n".join(lines)
-    data = _json(client.complete(ANSWER_SYSTEM, user, ANSWER_SCHEMA))
+    try:
+        data = _json(client.complete(ANSWER_SYSTEM, user, ANSWER_SCHEMA))
+    except Exception:  # provider failure (the error is already logged): show the matching clause, not a server error
+        return fallback_answer(question, clause_hits, unavailable=True)
     if data is None:
         return fallback_answer(question, clause_hits, unavailable=True)
     key = data.get("quote_source", "none")
@@ -155,7 +158,10 @@ def fallback_answer(question: str, clause_hits: list[dict], unavailable: bool = 
 def make_quiz(client, clauses: list[dict]) -> list[dict]:
     """clauses: [{"ref", "text"}]. Returns QuizQuestion JSON shapes; invalid items are dropped."""
     body = "\n\n".join(f"[{c['ref']}] {c['text']}" for c in clauses[:25])
-    data = _json(client.complete(QUIZ_SYSTEM, f"CLAUSES:\n\n{body}", QUIZ_SCHEMA)) or {}
+    try:
+        data = _json(client.complete(QUIZ_SYSTEM, f"CLAUSES:\n\n{body}", QUIZ_SCHEMA)) or {}
+    except Exception:  # provider failure (already logged): no quiz now, retried the next time it is opened
+        return []
     out = []
     for q in data.get("questions") or []:
         opts = q.get("options") or []

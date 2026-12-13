@@ -47,7 +47,7 @@ class GroqClient(LLMClient):
         return self._read(status, raw)
 
     def _payload(self, system, user, schema) -> dict:
-        return {
+        payload = {
             "model": self.model,
             "temperature": self.config.temperature,
             "seed": self.config.seed,
@@ -55,6 +55,12 @@ class GroqClient(LLMClient):
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "response_format": _response_format(schema),
         }
+        if "gpt-oss" in str(self.model):
+            # Reasoning model: its hidden thinking tokens count against max_tokens, so at 700 the JSON was cut
+            # off mid-answer (HTTP 400 json_validate_failed). Think briefly and leave room for the answer.
+            payload["reasoning_effort"] = "low"
+            payload["max_tokens"] = self.config.num_predict + 1000
+        return payload
 
     def _attempt(self, payload: dict, headers: dict) -> tuple[int, dict, bytes]:
         try:
@@ -66,7 +72,7 @@ class GroqClient(LLMClient):
 
     def _read(self, status: int, raw: bytes) -> str:
         if status >= 400:
-            raise LLMError(f"Groq request failed with HTTP {status}", "http")
+            raise LLMError(f"Groq request failed with HTTP {status}{_error_detail(raw)}", "http")
         text = raw.decode("utf-8", errors="replace")
         try:
             payload = json.loads(text)
@@ -86,6 +92,16 @@ class GroqClient(LLMClient):
         limits = {key: value for key, value in headers.items() if key.lower().startswith("x-ratelimit")}
         if limits:
             LOG.info("groq rate headers %s", redact(json.dumps(limits, sort_keys=True)))
+
+
+def _error_detail(raw: bytes) -> str:
+    """Groq's own error code and message (never the request or the model's draft), so a 400 says why. At most 200 characters."""
+    try:
+        error = json.loads(raw.decode("utf-8", errors="replace")).get("error") or {}
+        text = f"{error.get('code') or error.get('type') or ''}: {error.get('message') or ''}".strip(": ")
+    except Exception:
+        return ""
+    return f" ({' '.join(text.split())[:200]})" if text else ""
 
 
 def _response_format(schema) -> dict:

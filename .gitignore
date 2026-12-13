@@ -43,9 +43,12 @@ Thumbs.db
 
 /datasets
 
+# Runtime data written by the API: uploaded contracts, OCR/clause/harm caches. Personal, generated, never commit.
+/data/
+
 # Ingestion pipeline outputs (generated, large). Hand-written eval inputs are kept: tests and eval scripts read them.
 /temp_data/*
-tempdata/*
+temp_data/*
 !/temp_data/clause_eval.json
 !/temp_data/clause_edge_cases.json
 !/temp_data/clause_retrieval_eval.json
