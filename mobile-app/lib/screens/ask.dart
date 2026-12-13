@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../data/api_repository.dart' show ApiException;
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -43,7 +44,14 @@ class _AskScreenState extends State<AskScreen> {
       _input.clear();
     });
     _toEnd();
-    final a = await repo.ask(doc.id, q);
+    AskAnswer a;
+    try {
+      a = await repo.ask(doc.id, q);
+    } on ApiException catch (e) {
+      a = AskAnswer(headline: 'Could not answer', body: e.message, citations: const []);
+    } catch (_) {
+      a = const AskAnswer(headline: 'Could not answer', body: 'Something went wrong. Please try again.', citations: []);
+    }
     if (!mounted) return;
     setState(() {
       list.add(ChatMsg.bot(a));
@@ -124,6 +132,14 @@ class _AskScreenState extends State<AskScreen> {
     );
   }
 
+  /// "13 Dec, 14:27 · 1 page": tells apart documents that have the same title.
+  String _when(LegalDoc d) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final t = d.date.toLocal();
+    final hh = t.hour.toString().padLeft(2, '0'), mm = t.minute.toString().padLeft(2, '0');
+    return '${t.day} ${months[t.month - 1]}, $hh:$mm · ${d.pages} ${d.pages == 1 ? 'page' : 'pages'}';
+  }
+
   Widget _docPicker(AppState s, LegalDoc doc) {
     final ready = s.readyDocs;
     return Column(
@@ -136,7 +152,13 @@ class _AskScreenState extends State<AskScreen> {
           onSelected: s.setAskDoc,
           itemBuilder: (_) => [
             for (final d in ready)
-              PopupMenuItem(value: d, child: Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.sans(15, w: FontWeight.w600))),
+              PopupMenuItem(
+                value: d,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.sans(15, w: FontWeight.w600)),
+                  Text(_when(d), style: T.sans(12, c: C.muted)),
+                ]),
+              ),
           ],
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
