@@ -86,6 +86,10 @@ temp_data/*
 /backend/modules/nlp/**/sample_run/
 /backend/modules/nlp/**/real/
 
+*.dump
+data.sql
+
+
 # Mobile app (mobile-app/, Flutter). Do NOT add broad patterns such as **/data/: they hide mobile-app/lib/data and nlp/tests/data.
 /mobile-app/.dart_tool/
 /mobile-app/build/
@@ -98,6 +102,8 @@ temp_data/*
 /mobile-app/android/app/release/
 /mobile-app/**/*.apk
 /mobile-app/**/*.aab
+/mobile-app/all_screens.html
+
 *.jks
 *.keystore
 key.properties
