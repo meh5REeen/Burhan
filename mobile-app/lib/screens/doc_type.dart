@@ -48,7 +48,13 @@ class _DocTypeScreenState extends State<DocTypeScreen> {
 
   void _analyze() {
     final s = context.read<AppState>();
-    final name = _name.text.trim().isEmpty ? s.repo.suggestName(_kind) : _name.text.trim();
+    var name = _name.text.trim().isEmpty ? s.repo.suggestName(_kind) : _name.text.trim();
+    // A name that is already used gets a number, so documents of the same type can be told apart.
+    final taken = s.docs.map((d) => d.title.toLowerCase()).toSet();
+    final base = name;
+    for (var n = 2; taken.contains(name.toLowerCase()); n++) {
+      name = '$base ($n)';
+    }
     final doc = s.createDoc(kind: _kind, name: name, files: widget.pages);
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => AnalyzingScreen(doc: doc)));
   }

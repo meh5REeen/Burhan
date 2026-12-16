@@ -30,6 +30,11 @@ VARIANTS = {
     "cat+head0.3": {"boost_category": True, "heading_search": True, "heading_weight": 0.3},
     "deep100": {"search_limit": 100},
     "cat+deep100": {"boost_category": True, "search_limit": 100},
+    "topics": {"topic_map": True},
+    "topics0.5": {"topic_map": True, "topic_weight": 0.5},
+    "topics2": {"topic_map": True, "topic_weight": 2.0},
+    "cat+topics": {"boost_category": True, "topic_map": True},
+    "cat+topics2": {"boost_category": True, "topic_map": True, "topic_weight": 2.0},
 }
 KS = (1, 3, 6, 10, 20, 50, 100)
 

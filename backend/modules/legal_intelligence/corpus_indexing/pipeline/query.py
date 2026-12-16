@@ -319,6 +319,29 @@ def _heading_hits(cur, qv, base: str, w: str, args: list, limit: int) -> list[di
     return _row(cur)
 
 
+def fetch_sections(conn, section_keys: list[str], query: str, embedder=None) -> list[dict]:
+    """The CURRENT version of each named section, in the same row shape as search(..., signals=True), in the order given.
+    Used for sections chosen by rule (the clause-topic map), not by ranking: `rrf` is 0 and the caller ranks them.
+    `query` (the clause) only picks the best chunk of a long section and sets `cosine`; it never filters.
+    Missing, quarantined, omitted or empty sections are left out silently, so a stale key cannot break a search."""
+    keys = list(dict.fromkeys(k for k in section_keys if k))
+    if not keys:
+        return []
+    cur = conn.cursor()
+    cur.execute("""SELECT v.version_id, v.section_key, s.section_no, s.heading, a.title AS act_title, a.category, a.load_status,
+                          s.text_flag, v.text_verbatim, s.amended, s.act_id, s.is_schedule, s.is_omitted_stub, s.quarantined,
+                          v.section_sha256, v.chunked, length(v.text_verbatim) AS verbatim_chars, a.load_notes
+                   FROM section_versions v JOIN sections s USING (section_key) JOIN acts a ON a.act_id = s.act_id
+                   WHERE v.is_current AND v.text_clean IS NOT NULL AND v.section_key = ANY(%s)
+                     AND NOT s.quarantined AND NOT s.is_omitted_stub""", (keys,))
+    found = {r["section_key"]: r for r in _row(cur)}
+    rows = [{**found[k], "rrf": 0.0, "kw_score": None, "vec_score": None} for k in keys if k in found]
+    words = re.findall(r"[A-Za-z0-9]{2,}", query)
+    qv = vector_literal(embedder.encode([query])[0]) if (embedder is not None and rows) else None
+    _attach_signals(cur, rows, qv, words)
+    return _attach_returned_text(cur, rows, qv, words)
+
+
 def search(conn, query: str, embedder=None, category: "str | list | tuple | None" = None, act_id: str | None = None, limit: int = 10,
            mode: str = "auto", fts_weight: float | None = None, signals: bool = False, heading_weight: float = 0.0) -> list[dict]:
     """Search over CURRENT clean text. mode='hybrid' (default): full-text rank plus vector similarity when an embedder

@@ -97,6 +97,8 @@ def _judge(nlp: dict, kind: str, progress) -> list[dict]:
     parties = an.party_names(nlp.get("summary") or {})
     profile = ContractProfile(contract_type=kind, parties=tuple(parties[:6]), jurisdiction="Pakistan")
     clauses = nlp.get("clauses") or []
+    LOG.info("[DEBUG] judge: %d clause(s), provider=%s model=%s, workers=%s", len(clauses), getattr(config, "provider", None),
+             getattr(config, "model", None), get_settings().CLAUSE_WORKERS)  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
     local = threading.local()   # one database connection per worker thread
     conns, conns_lock = [], threading.Lock()
 
@@ -110,6 +112,7 @@ def _judge(nlp: dict, kind: str, progress) -> list[dict]:
     def check(c: dict) -> dict:
         text = (c.get("text") or "").strip()
         if len(text) < an.MIN_CLAUSE_CHARS:
+            LOG.info("[DEBUG] judge %s: skipped, only %d characters", c["clause_id"], len(text))  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
             return an.skipped_entry(c["clause_id"], "Too short to judge")
         clause = ClauseInput(c["clause_id"], text, c.get("heading"))
         result = judge_clause(conn(), clause, profile, embedder, config=config)
@@ -119,6 +122,11 @@ def _judge(nlp: dict, kind: str, progress) -> list[dict]:
             LOG.info("clause %s rate-limited; trying again in %ss", c["clause_id"], pause)
             time.sleep(pause)
             result = judge_clause(conn(), clause, profile, embedder, config=config)
+        LOG.info("[DEBUG] judge %s: overall=%s findings=%d sections=%s best_cosine=%s llm_called=%s cached=%s "
+                 "error=%s %sms", c["clause_id"], getattr(result, "overall", None), len(getattr(result, "findings", ())),
+                 list(getattr(result, "candidates_shown", ())), getattr(result, "best_cosine", None),
+                 getattr(result, "llm_called", None), getattr(result, "cached", None), getattr(result, "error", None),
+                 getattr(result, "latency_ms", None))  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
         return an.judge_entry(c["clause_id"], asdict(result))
 
     try:
@@ -130,18 +138,24 @@ def _judge(nlp: dict, kind: str, progress) -> list[dict]:
 
 def _harm(nlp: dict, judged: list[dict], progress) -> dict[str, dict]:
     """Harm check for the clauses the law check left unsettled (see services/harm.py)."""
-    return harm_check.check_clauses(nlp, judged, assistant.llm_client(),
-                                    cache_dir=get_settings().DATA_DIR / "harm-cache", progress=progress)
+    client = assistant.llm_client()
+    LOG.info("[DEBUG] harm: llm_client=%s", type(client).__name__ if client is not None else None)  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
+    out = harm_check.check_clauses(nlp, judged, client, cache_dir=get_settings().DATA_DIR / "harm-cache", progress=progress)
+    for cid, h in out.items():
+        LOG.info("[DEBUG] harm %s: harmful=%s by=%s reason=%s", cid, h.get("harmful"), h.get("by"), (h.get("reason") or "")[:100])  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
+    return out
 
 
 def _explain(nlp: dict, judged: list[dict], progress, only: set | None = None) -> dict[str, dict]:
     """Plain-language meaning, questions and Urdu for the clauses that need attention. Empty without an LLM."""
     client = assistant.llm_client()
     if client is None:
+        LOG.info("[DEBUG] explain: skipped, no LLM configured")  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
         return {}
     by_id = {j["clause_id"]: j for j in judged}
     targets = [c for c in nlp.get("clauses") or [] if by_id.get(c["clause_id"], {}).get("risk") in ("high", "medium")
                and (only is None or c["clause_id"] in only)]
+    LOG.info("[DEBUG] explain: %d clause(s) to explain, of %d", len(targets), len(nlp.get("clauses") or []))  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
 
     def explain(c: dict):
         j = by_id[c["clause_id"]]
@@ -160,6 +174,7 @@ def _explain(nlp: dict, judged: list[dict], progress, only: set | None = None) -
                 return None
 
     results = _in_parallel(targets, explain, progress)
+    LOG.info("[DEBUG] explain: %d of %d explained", sum(1 for r in results if r is not None), len(targets))  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
     return {c["clause_id"]: r for c, r in zip(targets, results) if r is not None}
 
 
@@ -168,6 +183,16 @@ def run(doc_id: str) -> None:
     if row is None:
         return
     state = {"stage": "ocr", "progress": 0.0}
+    started = clock = time.perf_counter()
+    timings: dict[str, float] = {}
+
+    def lap(stage: str, reused: bool = False) -> None:
+        """Log how long the stage that just finished took (a stage whose saved output was reused costs nothing)."""
+        nonlocal clock
+        now = time.perf_counter()
+        timings[stage] = 0.0 if reused else round(now - clock, 1)
+        clock = now
+        LOG.info("document %s: %s %s", doc_id, stage, "reused" if reused else f"{timings[stage]}s")
 
     def at(stage: str, progress: float, **kw) -> None:
         state.update(stage=stage, progress=progress)
@@ -184,18 +209,25 @@ def run(doc_id: str) -> None:
         out_dir = settings.DATA_DIR / doc_id
         out_dir.mkdir(parents=True, exist_ok=True)
         at("ocr", 0.02)
+        LOG.info("[DEBUG] document %s: started, kind=%s title=%r status=%s", doc_id, row["kind"], row["title"], row["status"])  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
 
         ocr = store.get_result(doc_id, "ocr")
+        ocr_reused = ocr is not None
         if ocr is None:
             sources = [Path(p) for p, _ in store.file_paths(doc_id)]
             if not sources:
                 raise ValueError("No pages were uploaded for this document.")
+            LOG.info("[DEBUG] ocr: %d file(s) %s, configured engine=%s (only used for images and scanned pages) language=%s",
+                     len(sources), sorted({p.suffix.lower() for p in sources}), settings.OCR_ENGINE, settings.OCR_LANGUAGE)  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
             pdf = prepare_pdf(sources, out_dir)
             # Each page is kept as soon as it is read, so a restart continues from the next page.
             read = (store.get_result(doc_id, OCR_PAGES) or {}).get("pages") or {}
 
             def page_read(number: int, total: int, page: dict) -> None:
                 read[str(number)] = page
+                LOG.info("[DEBUG] ocr page %d/%d: method=%s confidence=%s lines=%s chars=%d %ss", number, total,
+                         page.get("method"), page.get("confidence"), page.get("line_count"), len(page.get("text") or ""),
+                         page.get("processing_time_seconds"))  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
                 store.save_result(doc_id, OCR_PAGES, {"pages": read})
                 at("ocr", round(0.02 + 0.33 * number / max(1, total), 4), page_count=total)
 
@@ -207,15 +239,25 @@ def run(doc_id: str) -> None:
             raise ValueError("No text could be read from the document. Try a clearer, well-lit photo or a text PDF.")
         pages = int(ocr.get("page_count") or len(ocr.get("pages") or []))
         at("ocr", 0.35, page_count=pages)
+        LOG.info("[DEBUG] ocr done: reused=%s pages=%d chars=%d language=%s method(s)=%s", ocr_reused, pages,
+                 len(ocr.get("full_text") or ""), ocr.get("language"),
+                 sorted({str(pg.get("method")) for pg in ocr.get("pages") or []}))  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
+        lap("ocr", ocr_reused)
 
         nlp = store.get_result(doc_id, "nlp")
+        nlp_reused = nlp is not None
         if nlp is None:
             at("nlp", 0.38, page_count=pages)
             nlp = engines.extract(engines.segment(ocr))
             store.save_result(doc_id, "nlp", nlp)
         at("nlp", 0.5, page_count=pages)
+        LOG.info("[DEBUG] nlp done: reused=%s clauses=%d entities=%d relations=%d obligations=%d noise_segments=%d",
+                 nlp_reused, len(nlp.get("clauses") or []), len(nlp.get("entities") or []),
+                 len(nlp.get("relations") or []), len(nlp.get("obligations") or []), len(nlp.get("noise_segments") or []))  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
+        lap("nlp", nlp_reused)
 
         judged = store.get_result(doc_id, "judge")
+        judge_reused = judged is not None
         if judged is None:
             at("judge", 0.52, page_count=pages)
             judged = _judge(nlp, row["kind"], between("judge", 0.52, 0.86, pages))
@@ -223,16 +265,22 @@ def run(doc_id: str) -> None:
         else:
             judged = judged["clauses"]
         at("judge", 0.86, page_count=pages)
+        LOG.info("[DEBUG] judge done: reused=%s risks=%s", judge_reused, {r: sum(1 for j in judged if j["risk"] == r) for r in ("high", "medium", "low", "safe", "none")})  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
+        lap("judge", judge_reused)
 
         harmed = store.get_result(doc_id, "harm")
+        harm_reused = harmed is not None
         if harmed is None:
             at("harm", 0.86, page_count=pages)
             harmed = {"clauses": _harm(nlp, judged, between("harm", 0.86, 0.9, pages))}
             store.save_result(doc_id, "harm", harmed)
         judged = an.apply_harm(judged, harmed["clauses"])
         at("harm", 0.9, page_count=pages)
+        LOG.info("[DEBUG] harm done: reused=%s risks after harm check=%s", harm_reused, {r: sum(1 for j in judged if j["risk"] == r) for r in ("high", "medium", "low", "safe", "none")})  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
+        lap("harm", harm_reused)
 
         explained = store.get_result(doc_id, "explain")
+        explain_reused = explained is not None
         if explained is None:
             at("explain", 0.9, page_count=pages)
             explained = _explain(nlp, judged, between("explain", 0.9, 0.98, pages))
@@ -240,12 +288,20 @@ def run(doc_id: str) -> None:
         else:
             explained = explained["clauses"]
 
+        LOG.info("[DEBUG] explain done: reused=%s explained=%d clause(s)", explain_reused, len(explained))  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
+        lap("explain", explain_reused)
+
         at("analysis", 0.98, page_count=pages)
         result = an.build_analysis(title=row["title"], kind=row["kind"], page_count=pages, nlp=nlp,
                                    judged=judged, explained=explained)
         store.save_result(doc_id, "analysis", result)
         store.set_progress(doc_id, "ready", "done", 1.0, risk=result["risk"], page_count=pages, error=None)
-        LOG.info("document %s ready: %d clauses, risk %s", doc_id, len(result["clauses"]), result["risk"])
+        LOG.info("[DEBUG] analysis done: risk=%s clauses=%d findings=%d", result["risk"], len(result["clauses"]),
+                 len(result["findings"]))  # DEBUG-TEMP: remove this line when the user asks to remove the debug statements
+        lap("analysis")
+        LOG.info("document %s ready: %d clauses, risk %s | total %.1fs | %s", doc_id, len(result["clauses"]),
+                 result["risk"], time.perf_counter() - started,
+                 " ".join(f"{k}={v}s" for k, v in timings.items()))
     except Exception as exc:
         LOG.exception("document %s failed at %s", doc_id, state["stage"])
         message = re.sub(r"\s+", " ", str(exc) or type(exc).__name__).strip()[:_ERROR_CHARS]

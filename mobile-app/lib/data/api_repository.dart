@@ -47,6 +47,7 @@ class ApiRepository implements BurhanRepository {
 
   static const _timeout = Duration(seconds: 20);
   static const _uploadTimeout = Duration(minutes: 5);
+  static const _askTimeout = Duration(seconds: 90);
   static const _pollInterval = Duration(milliseconds: 1500);
 
   Map<String, String> get _headers => {
@@ -85,13 +86,14 @@ class ApiRepository implements BurhanRepository {
 
   Future<dynamic> _get(String path) => _send(() => _http.get(_uri(path), headers: _headers));
 
-  Future<dynamic> _post(String path, {Map<String, Object?>? json, bool authCall = false}) => _send(
+  Future<dynamic> _post(String path, {Map<String, Object?>? json, bool authCall = false, Duration timeout = _timeout}) => _send(
         () => _http.post(
           _uri(path),
           headers: {..._headers, 'Content-Type': 'application/json'},
           body: json == null ? null : jsonEncode(json),
         ),
         authCall: authCall,
+        timeout: timeout,
       );
 
   @override
@@ -220,7 +222,9 @@ class ApiRepository implements BurhanRepository {
 
   @override
   Future<AskAnswer> ask(String docId, String question) async {
-    final j = await _post('/api/v1/documents/$docId/ask', json: {'question': question}) as Map<String, dynamic>;
+    // The answer searches the law and calls the language model, which can take longer than a normal request.
+    final j = await _post('/api/v1/documents/$docId/ask', json: {'question': question}, timeout: _askTimeout)
+        as Map<String, dynamic>;
     return AskAnswer(
       headline: j['headline'] as String? ?? '',
       body: j['body'] as String? ?? '',

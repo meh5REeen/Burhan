@@ -6,10 +6,11 @@ always passes it explicitly.
 import json
 
 from backend.database.postgresql import vector_literal
-from backend.modules.legal_intelligence.corpus_indexing.pipeline.query import QUESTION_FTS_WEIGHT, search
+from backend.modules.legal_intelligence.corpus_indexing.pipeline.query import QUESTION_FTS_WEIGHT, fetch_sections, search
 from backend.modules.legal_intelligence.compliance.config import JudgeConfig
 from backend.modules.legal_intelligence.compliance.focus import focus_queries
 from backend.modules.legal_intelligence.compliance.recall import categories_for, fuse
+from backend.modules.legal_intelligence.compliance.topics import sections_for
 from backend.modules.legal_intelligence.compliance.types import Candidate, Chunk, ClauseInput, ContractProfile
 
 CLAUSE_FTS_WEIGHT = QUESTION_FTS_WEIGHT     # 0.1: a clause's exact words are rarely in the law
@@ -94,7 +95,8 @@ def clause_search(conn, clause: ClauseInput, embedder, config: JudgeConfig, cate
 
     With every recall switch off this is one search, exactly as before. The switches add more ranked lists that are merged
     by reciprocal rank: the Acts that usually govern the contract type (boost_category), a shortened clause (focus_query),
-    and, inside each search, the heading list (heading_search)."""
+    the sections the clause-topic map names for this clause (topic_map, topics.py), and, inside each search, the heading
+    list (heading_search)."""
     primary = _run(conn, clause.text, embedder, config, category)
     lists = [primary]
     full_cosine = {row["section_key"] for row in primary}
@@ -107,10 +109,18 @@ def clause_search(conn, clause: ClauseInput, embedder, config: JudgeConfig, cate
             lists.append(_run(conn, text, embedder, config, category))
             if folders:
                 lists.append(_run(conn, text, embedder, config, folders))
+    weights = [1.0] * len(lists)
+    if config.topic_map:
+        kind = profile.contract_type if profile is not None else ""
+        mapped = [r for r in fetch_sections(conn, sections_for(clause.text, contract_type=kind), clause.text, embedder) if _row_has_text(r)]
+        if mapped:                                  # cosine is already against the full clause
+            lists.append(mapped)
+            weights.append(config.topic_weight)
+            full_cosine |= {row["section_key"] for row in mapped}
     if len(lists) == 1:
         merged = primary
     else:
-        merged = fuse(lists, config.search_limit)
+        merged = fuse(lists, config.search_limit, weights)
         _recosine(conn, [row for row in merged if row["section_key"] not in full_cosine], embedder, clause.text)
         merged.sort(key=lambda r: (-float(r["rrf"]), r["section_key"]))
     return [_candidate(r) for r in merged]

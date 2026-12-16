@@ -21,12 +21,13 @@ _FLOATS = (
     ("weak_cosine", "JUDGE_WEAK_COSINE"),
     ("temperature", "JUDGE_TEMPERATURE"),
 )
-_FLOATS += (("heading_weight", "JUDGE_HEADING_WEIGHT"),)
+_FLOATS += (("heading_weight", "JUDGE_HEADING_WEIGHT"), ("topic_weight", "JUDGE_TOPIC_WEIGHT"))
 # Recall switches (clause retrieval). Set to "1" to turn on.
 _BOOLS = (
     ("boost_category", "JUDGE_BOOST_CATEGORY"),
     ("heading_search", "JUDGE_HEADING_SEARCH"),
     ("focus_query", "JUDGE_FOCUS_QUERY"),
+    ("topic_map", "JUDGE_TOPIC_MAP"),
 )
 _STRINGS = (
     ("model", "LLM_MODEL"),
@@ -72,6 +73,8 @@ class JudgeConfig:
     heading_search: bool = False    # also rank sections by how close their HEADING is to the clause (migration 009)
     focus_query: bool = False       # also search a shortened version of the clause (focus.py)
     heading_weight: float = 1.0     # fusion weight of the heading list when heading_search is on
+    topic_map: bool = False         # also add the sections the clause-topic map names (topics.py)
+    topic_weight: float = 1.0       # fusion weight of the topic-map list when topic_map is on
 
     def __post_init__(self) -> None:
         if self.provider not in PROVIDERS:

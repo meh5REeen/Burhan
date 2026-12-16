@@ -301,7 +301,8 @@ def test_groq_request_uses_strict_json_schema(monkeypatch, caplog, capsys):
     assert body["model"] == "openai/gpt-oss-20b"
     assert body["temperature"] == 0
     assert body["seed"] == 7
-    assert body["max_tokens"] == 700
+    assert body["max_tokens"] == 1700  # gpt-oss: answer budget + room for its hidden reasoning
+    assert body["reasoning_effort"] == "low"
     assert client.rate_limited is False
     captured = assert_clean(caplog, capsys)
     assert "host=api.groq.com" in captured.err
