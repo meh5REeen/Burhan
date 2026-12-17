@@ -15,10 +15,10 @@ class DocTypeScreen extends StatefulWidget {
 
 class _DocTypeScreenState extends State<DocTypeScreen> {
   static const _opts = [
-    (DocKind.employment, 'Employment letter', 'Offer or appointment'),
-    (DocKind.nda, 'NDA', 'Confidentiality'),
-    (DocKind.agreement, 'Agreement', 'Sale, rental, service'),
-    (DocKind.other, 'Other', 'Anything else'),
+    (DocKind.employment, 'Employment letter', 'Offer or appointment', Icons.work_rounded),
+    (DocKind.nda, 'NDA', 'Confidentiality', Icons.lock_rounded),
+    (DocKind.agreement, 'Agreement', 'Sale, rental, service', Icons.handshake_rounded),
+    (DocKind.other, 'Other', 'Anything else', Icons.description_rounded),
   ];
 
   DocKind _kind = DocKind.employment;
@@ -65,41 +65,32 @@ class _DocTypeScreenState extends State<DocTypeScreen> {
     return Expanded(
       child: Tap(
         onTap: () => _pick(o.$1),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: Tag(o.$1.tag, color: o.$1.tint, selected: on),
-            ),
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                constraints: const BoxConstraints(minHeight: 92),
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
-                decoration: BoxDecoration(
-                  color: o.$1.tint,
-                  borderRadius: BorderRadius.circular(14),
-                  border: on ? Border.all(color: C.ink, width: 1.8) : Border.all(color: Colors.black.withOpacity(0.04)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: Text(o.$2, style: T.sans(18, w: FontWeight.w700, ls: -0.3, h: 1.15))),
-                        if (on) const Icon(Icons.check_circle, size: 24, color: C.ink),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(o.$3, style: T.sans(14, c: C.muted)),
-                  ],
-                ),
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 112),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: C.paper,
+            borderRadius: BorderRadius.circular(R.md),
+            border: on ? Border.all(color: C.brand, width: 2) : null,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconTile(o.$4, bg: on ? C.brandSoft : C.surface, color: on ? C.brand : C.ink, size: 34, iconSize: 19),
+                  if (on) const Icon(Icons.check_circle_rounded, size: 22, color: C.brand),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Text(o.$2, style: T.sans(15, w: FontWeight.w700, h: 1.2)),
+              const SizedBox(height: 2),
+              Text(o.$3, style: T.sans(12.5, c: C.muted, h: 1.3)),
+            ],
+          ),
         ),
       ),
     );
@@ -114,12 +105,12 @@ class _DocTypeScreenState extends State<DocTypeScreen> {
             const TopBar(),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('What kind of document is this?', style: T.head(33)),
-                    const SizedBox(height: 22),
+                    Text('What kind of document is this?', style: T.head(28)),
+                    const SizedBox(height: 18),
                     IntrinsicHeight(
                         child:
                             Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_card(0), const SizedBox(width: 10), _card(1)])),
@@ -127,29 +118,30 @@ class _DocTypeScreenState extends State<DocTypeScreen> {
                     IntrinsicHeight(
                         child:
                             Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_card(2), const SizedBox(width: 10), _card(3)])),
-                    const SizedBox(height: 36),
-                    Text('Name', style: T.sans(15, w: FontWeight.w700)),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 22),
+                    Text('Name', style: T.sans(13, w: FontWeight.w700)),
+                    const SizedBox(height: 7),
                     Container(
-                      height: 58,
+                      height: 54,
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       alignment: Alignment.centerLeft,
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFCFCDC7)),
+                        color: C.paper,
+                        borderRadius: BorderRadius.circular(R.sm),
+                        border: Border.all(color: C.line),
                       ),
                       child: TextField(
                         controller: _name,
-                        style: T.sans(17.5),
+                        cursorColor: C.brand,
+                        style: T.sans(15),
                         decoration: const InputDecoration(border: InputBorder.none, isCollapsed: true),
                       ),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 22),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Flexible(child: Text('Explain in', style: T.sans(15.5, w: FontWeight.w700))),
+                        Flexible(child: Text('Explain in', style: T.sans(14, w: FontWeight.w700))),
                         const SizedBox(width: 12),
                         LangToggle(urdu: _urdu, onChanged: (v) => setState(() => _urdu = v)),
                       ],
@@ -160,15 +152,15 @@ class _DocTypeScreenState extends State<DocTypeScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 6, 24, 16),
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
               child: Column(children: [
-                Row(children: [
-                  const Icon(Icons.lock_outline, size: 18, color: C.muted),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text('Encrypted on this phone', style: T.sans(14.5, c: C.muted))),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(Icons.lock_rounded, size: 16, color: C.muted),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text('Encrypted and private to your account', textAlign: TextAlign.center, style: T.sans(13, c: C.muted))),
                 ]),
-                const SizedBox(height: 16),
-                BigButton('Analyze', onTap: _analyze),
+                const SizedBox(height: 12),
+                BigButton('Analyze document', onTap: _analyze),
               ]),
             ),
           ],

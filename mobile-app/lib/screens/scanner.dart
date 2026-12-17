@@ -116,14 +116,14 @@ class _ScannerScreenState extends State<ScannerScreen> {
               height: 56,
               child: Row(
                 children: [
-                  TopIcon(Icons.close, color: Colors.white, onTap: () => Navigator.of(context).pop()),
-                  Expanded(child: Center(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(17, w: FontWeight.w700, c: Colors.white)))),
+                  TopIcon(Icons.close_rounded, color: Colors.white, onTap: () => Navigator.of(context).pop()),
+                  Expanded(child: Center(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(16, w: FontWeight.w700, c: Colors.white)))),
                   Tap(
                     onTap: _cycleFlash,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(8, 14, 20, 14),
                       child: Row(children: [
-                        const Icon(Icons.flash_on_outlined, size: 22, color: Colors.white),
+                        const Icon(Icons.flash_auto_rounded, size: 22, color: Colors.white),
                         const SizedBox(width: 4),
                         Text(_flashLabels[_flash], style: T.sans(15, w: FontWeight.w600, c: Colors.white)),
                       ]),
@@ -184,7 +184,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       if (outlined) ...[
                         Positioned.fill(
                           child: IgnorePointer(
-                            child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: Colors.white, width: 2))),
+                            child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: _phase == _Phase.saved ? const Color(0xFF6FD3BF) : Colors.white, width: _phase == _Phase.saved ? 3 : 2))),
                           ),
                         ),
                         for (final a in const [Alignment.topLeft, Alignment.topRight, Alignment.bottomLeft, Alignment.bottomRight])
@@ -233,16 +233,16 @@ class _ScannerScreenState extends State<ScannerScreen> {
         lead = const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white));
         text = 'Hold still';
       case _Phase.saved:
-        lead = const Icon(Icons.check, size: 18, color: Colors.white);
+        lead = const Icon(Icons.check_circle_rounded, size: 18, color: Colors.white);
         text = 'Page ${_pages.length} saved';
     }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-      decoration: BoxDecoration(color: C.dark.withOpacity(0.88), borderRadius: BorderRadius.circular(22)),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(color: _phase == _Phase.saved ? C.green : C.dark.withOpacity(0.88), borderRadius: BorderRadius.circular(999)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         lead,
         const SizedBox(width: 9),
-        Text(text, style: T.sans(15, w: FontWeight.w600, c: Colors.white)),
+        Text(text, style: T.sans(14, w: FontWeight.w700, c: Colors.white)),
       ]),
     );
   }
@@ -256,13 +256,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
             SizedBox(
               height: 86,
               child: _pages.isEmpty
-                  ? Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 24),
-                        child: Text('Captured pages appear here', style: T.sans(14.5, c: const Color(0xFF9A958F))),
-                      ),
-                    )
+                  ? Center(child: Text('Captured pages appear here', style: T.sans(13.5, c: const Color(0xFF8E9399))))
                   : ListView.builder(
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
@@ -295,7 +289,15 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       alignment: Alignment.centerLeft,
                       child: Tap(
                         onTap: _gallery,
-                        child: const Padding(padding: EdgeInsets.fromLTRB(24, 16, 16, 16), child: Icon(Icons.image_outlined, color: Colors.white, size: 28)),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 16, 16, 16),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(color: Colors.white.withOpacity(0.12), shape: BoxShape.circle),
+                            child: const Icon(Icons.photo_library_rounded, color: Colors.white, size: 22),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -319,14 +321,14 @@ class _ScannerScreenState extends State<ScannerScreen> {
                           child: _pages.isEmpty
                               ? Padding(
                                   padding: const EdgeInsets.all(12),
-                                  child: Text('Done', style: T.sans(16, w: FontWeight.w700, c: const Color(0xFF6D6963))),
+                                  child: Text('Done', style: T.sans(16, w: FontWeight.w700, c: const Color(0xFF5D6268))),
                                 )
                               : Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
                                   child: Text.rich(TextSpan(children: [
-                                    TextSpan(text: 'Done', style: T.sans(16, w: FontWeight.w700)),
-                                    TextSpan(text: '  ${_pages.length}', style: T.sans(16, c: C.muted)),
+                                    TextSpan(text: 'Done', style: T.sans(15, w: FontWeight.w700)),
+                                    TextSpan(text: '  ·  ${_pages.length}', style: T.sans(15, c: C.muted)),
                                   ])),
                                 ),
                         ),

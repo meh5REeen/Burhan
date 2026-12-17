@@ -85,8 +85,6 @@
   .hint { color: var(--muted); font-size: .78rem; }
   .note.cloud { color: var(--warn); }
   label.off { color: var(--muted); cursor: not-allowed; }
-  .b-gemini { background: #fdf2e3; color: #b45309; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .b-gemini { background: #3a2a12; color: #f2b366; } }
   #results { display: none; }
 </style>
 </head>
@@ -104,19 +102,11 @@
       </div>
       <div class="engine-panel">
         <div class="panel-title">OCR engine</div>
-        <label for="engine" class="field-label">Local engine</label>
+        <label for="engine" class="field-label">Engine</label>
         <select id="engine" title="Both run on this machine; nothing is uploaded. Surya reads the page; Tesseract double-checks its numbers.">
           <option value="surya" id="optSurya">Surya (most accurate, GPU)</option>
           <option value="tesseract">Tesseract (fast, CPU)</option>
         </select>
-        <label for="geminiKey" class="field-label">Gemini API key <span class="opt">(optional)</span></label>
-        <div class="key-row">
-          <input type="password" id="geminiKey" placeholder="Paste key to enable Gemini" autocomplete="off" spellcheck="false">
-          <button type="button" class="ghost small" id="showKey" aria-label="Show key">Show</button>
-        </div>
-        <label id="geminiLabel" class="switch" title="Checking whether Gemini is configured…">
-          <input type="checkbox" id="useGemini" disabled> High-accuracy mode (Gemini, cloud)</label>
-        <div class="hint" id="keyHint">Key stays in this tab only; it is not saved.</div>
       </div>
     </div>
     <div class="file-name" id="fileName"></div>
@@ -131,7 +121,6 @@
       <label>Max pages <input type="number" id="maxPages" min="0" value="3"> <span style="color:var(--muted)">(0 = all)</span></label>
       <button id="go" disabled>Extract text</button>
     </div>
-    <div class="note" id="geminiNote">Default: local OCR; nothing leaves this machine. High-accuracy mode sends page images to Google Gemini.</div>
     <div class="status" id="status"><div class="spinner"></div><span id="statusText">Processing…</span></div>
     <div class="error" id="error"></div>
   </div>
@@ -160,28 +149,9 @@ $("drop").addEventListener("drop", e => e.dataTransfer.files[0] && pick(e.dataTr
 
 const LANG = { english: "English", urdu: "Urdu", mixed: "English + Urdu", unknown: "Unknown" };
 const METHOD = { ocr_tesseract: ["OCR (Tesseract, local)", "b-ocr"], ocr_surya: ["OCR (Surya, local)", "b-ocr"],
-                 ocr_qaari: ["OCR (Qaari, local)", "b-ocr"],
-                 ocr_gemini: ["OCR (Gemini, cloud)", "b-gemini"],
                  digital_text: ["Digital text", "b-digital"], docx: ["DOCX text", "b-digital"] };
 
-// The Gemini switch is usable when the server has a key OR one is typed here.
-// It always starts OFF: Gemini runs only when explicitly ticked.
-let serverHasKey = false;
-function refreshGeminiSwitch() {
-  const box = $("useGemini"), label = $("geminiLabel");
-  const typed = $("geminiKey").value.trim().length > 0;
-  const usable = serverHasKey || typed;
-  box.disabled = !usable;
-  if (!usable && box.checked) { box.checked = false; box.onchange({ target: box }); }
-  label.classList.toggle("off", !usable);
-  label.title = usable ? "Send page images to Google Gemini for better Urdu accuracy"
-                       : "Paste a Gemini API key above to enable";
-  $("keyHint").textContent = serverHasKey && !typed
-    ? "Server already has a key (.env); a key typed here overrides it for your requests."
-    : "Key stays in this tab only; it is not saved.";
-}
 fetch("/api/v1/documents/health").then(r => r.json()).then(h => {
-  serverHasKey = !!h.gemini_available; refreshGeminiSwitch();
   // Surya needs llama-server (running, or startable on this machine)
   const s = h.surya || {};
   if (!s.available) {
@@ -190,18 +160,7 @@ fetch("/api/v1/documents/health").then(r => r.json()).then(h => {
   } else if (!s.server_running) {
     $("engine").title = "Surya's server starts on first use (about a minute the first time)";
   }
-}).catch(() => refreshGeminiSwitch());
-$("geminiKey").addEventListener("input", refreshGeminiSwitch);
-$("showKey").onclick = () => {
-  const k = $("geminiKey"), show = k.type === "password";
-  k.type = show ? "text" : "password"; $("showKey").textContent = show ? "Hide" : "Show";
-};
-$("useGemini").onchange = e => {
-  $("geminiNote").textContent = e.target.checked
-    ? "High-accuracy mode ON: page images will be sent to Google Gemini (cloud). Use only for documents you're allowed to share."
-    : "Default: local OCR; nothing leaves this machine. High-accuracy mode sends page images to Google Gemini.";
-  $("geminiNote").classList.toggle("cloud", e.target.checked);
-};
+}).catch(() => {});
 const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 const hasUrdu = s => /[؀-ۿ]/.test(s);
 
@@ -221,12 +180,9 @@ $("go").onclick = async () => {
   const fd = new FormData(); fd.append("file", chosen);
   const q = new URLSearchParams({ force_ocr: $("forceOcr").checked, max_pages: $("maxPages").value || 0,
                                   language: $("language").value,
-                                  ocr_engine: $("useGemini").checked ? "gemini" : $("engine").value });
+                                  ocr_engine: $("engine").value });
   try {
-    const headers = {};
-    const key = $("geminiKey").value.trim();
-    if ($("useGemini").checked && key) headers["X-Gemini-Api-Key"] = key;  // only sent when Gemini is on
-    const res = await fetch(`/api/v1/documents/extract?${q}`, { method: "POST", body: fd, headers });
+    const res = await fetch(`/api/v1/documents/extract?${q}`, { method: "POST", body: fd });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || res.statusText);
     lastResult = data; show(data);

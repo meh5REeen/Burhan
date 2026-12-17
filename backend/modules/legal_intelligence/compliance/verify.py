@@ -25,6 +25,8 @@ _QUOTES = str.maketrans({
     "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2212": "-",
     "\u00a0": " ",
 })
+_FOOTNOTE = re.compile(r"\u27e6\d{1,3}\u27e7")                    # footnote marker printed before an amendment bracket
+_OMITTED = re.compile(r"\[\s*(?:\*\s*)+\]")                         # [*] stands for words that were removed
 _VERBATIM_KINDS = {"verbatim_section", "extent", "xref"}
 _GENERIC_ACTS = {"this act", "the act", "an act"}
 
@@ -38,6 +40,19 @@ def normalise(text) -> str:
         return ""
     flattened = re.sub(r"\s+", " ", str(text).translate(_QUOTES)).strip()
     return flattened
+
+
+def _plain(text) -> str:
+    """Normalise, and drop the amendment marks the printed law carries: footnote markers, [*], and the
+    square brackets around amended words. The gap markers we add ([context: ...], [... part(s) ... not shown ...],
+    [truncated]) become a NUL, so a quote can never match across one. Words and their order are untouched."""
+    if text is None:
+        return ""
+    cleaned = _MARKER.sub("\x00", str(text))
+    cleaned = _FOOTNOTE.sub("", cleaned)
+    cleaned = _OMITTED.sub("", cleaned)
+    cleaned = cleaned.replace("[", "").replace("]", "")
+    return re.sub(r" +", " ", normalise(cleaned))
 
 
 def verify(raw, blocks, candidates, weak_match) -> tuple[list[Finding], str, str | None]:
@@ -137,8 +152,8 @@ def _check(draft: dict, shown: dict, by_section: dict, blocks, weak: bool) -> Fi
     origin = None
     quote = draft["quote"]
     shown_text = block.shown_text or ""
-    norm_quote = normalise(quote)
-    verified = bool(norm_quote) and norm_quote in normalise(shown_text)
+    norm_quote = _plain(quote)
+    verified = bool(norm_quote) and norm_quote in _plain(shown_text)
     location = "unverified"
     verbatim = None
     if not verified:

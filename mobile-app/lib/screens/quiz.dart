@@ -41,7 +41,7 @@ class _QuizScreenState extends State<QuizScreen> {
   @override
   Widget build(BuildContext context) {
     if (_qs.isEmpty) {
-      return Scaffold(body: SafeArea(child: Column(children: [const TopBar(close: true), const Expanded(child: Center(child: CircularProgressIndicator(color: C.ink)))])));
+      return Scaffold(body: SafeArea(child: Column(children: [const TopBar(close: true), const Expanded(child: Center(child: CircularProgressIndicator(color: C.brand)))])));
     }
     if (_finished) return _result();
     final q = _qs[_i];
@@ -50,7 +50,7 @@ class _QuizScreenState extends State<QuizScreen> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -58,23 +58,20 @@ class _QuizScreenState extends State<QuizScreen> {
                 height: 56,
                 child: Row(
                   children: [
-                    Transform.translate(offset: const Offset(-14, 0), child: TopIcon(Icons.close, onTap: () => Navigator.of(context).pop())),
+                    Transform.translate(offset: const Offset(-6, 0), child: TopIcon(Icons.close_rounded, onTap: () => Navigator.of(context).pop())),
                     Expanded(
-                      child: Row(
-                        children: [
-                          for (var k = 0; k < _qs.length; k++)
-                            Expanded(
-                              child: Container(
-                                height: 3.5,
-                                margin: EdgeInsets.only(right: k == _qs.length - 1 ? 0 : 4),
-                                decoration: BoxDecoration(color: k <= _i ? C.ink : const Color(0xFFE0DED8), borderRadius: BorderRadius.circular(2)),
-                              ),
-                            ),
-                        ],
+                      child: Container(
+                        height: 6,
+                        decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(999)),
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: (_i + (answered ? 1 : 0)) / _qs.length,
+                          child: Container(decoration: BoxDecoration(color: C.brand, borderRadius: BorderRadius.circular(999))),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 14),
-                    Text('${_i + 1}/${_qs.length}', style: T.sans(14.5, w: FontWeight.w700)),
+                    Text('${_i + 1}/${_qs.length}', style: T.sans(13, w: FontWeight.w700)),
                   ],
                 ),
               ),
@@ -83,18 +80,25 @@ class _QuizScreenState extends State<QuizScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SizedBox(height: 20),
-                      Text(q.question, style: T.head(33)),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 12),
+                      Text(q.question, style: T.head(28)),
+                      const SizedBox(height: 22),
                       for (var k = 0; k < q.options.length; k++) _option(q, k),
                       if (answered) ...[
-                        const SizedBox(height: 14),
-                        Text(right ? 'Right.' : 'Not quite.', style: T.head(25, c: right ? C.green : C.red, w: FontWeight.w700)),
-                        const SizedBox(height: 8),
-                        Text(q.explanation, style: T.sans(17, h: 1.4)),
+                        const SizedBox(height: 6),
+                        AppCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(right ? 'Right.' : 'Not quite.', style: T.sans(17, w: FontWeight.w700, c: right ? C.safe : C.red)),
+                              const SizedBox(height: 4),
+                              Text(q.explanation, style: T.sans(15, h: 1.45)),
+                              const SizedBox(height: 8),
+                              ULink(_refText(q.ref), size: 14),
+                            ],
+                          ),
+                        ),
                         const SizedBox(height: 12),
-                        ULink(_refText(q.ref), size: 15.5),
-                        const SizedBox(height: 16),
                       ],
                     ],
                   ),
@@ -112,10 +116,10 @@ class _QuizScreenState extends State<QuizScreen> {
     final answered = _picked != null;
     final isRight = answered && k == q.correct;
     final isWrongPick = answered && k == _picked && k != q.correct;
-    final bg = isRight ? C.greenTint : (isWrongPick ? C.redTint : C.surface);
-    final border = isRight ? C.green : (isWrongPick ? C.red : Colors.transparent);
+    final bg = isRight ? C.greenTint : (isWrongPick ? C.redTint : C.paper);
+    final border = isRight ? C.safe : (isWrongPick ? C.red : Colors.transparent);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Tap(
         onTap: answered
             ? null
@@ -124,17 +128,17 @@ class _QuizScreenState extends State<QuizScreen> {
                   if (k == q.correct) _score++;
                 }),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 62),
+          constraints: const BoxConstraints(minHeight: 58),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12), border: Border.all(color: border, width: 1.6)),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(R.md), border: Border.all(color: border, width: 2)),
           child: Row(
             children: [
-              SizedBox(width: 34, child: Text(String.fromCharCode(65 + k), style: T.sans(16, w: FontWeight.w700, c: C.muted))),
+              SizedBox(width: 30, child: Text(String.fromCharCode(65 + k), style: T.sans(15, w: FontWeight.w700, c: isRight ? C.safe : (isWrongPick ? C.red : C.muted)))),
               Expanded(
-                child: Text(q.options[k], style: T.sans(18, w: isRight || isWrongPick ? FontWeight.w700 : FontWeight.w500, ls: -0.2)),
+                child: Text(q.options[k], style: T.sans(15, w: isRight || isWrongPick ? FontWeight.w700 : FontWeight.w500, h: 1.3)),
               ),
-              if (isRight) const Icon(Icons.check_circle, color: C.green, size: 26),
-              if (isWrongPick) const Icon(Icons.cancel, color: C.red, size: 26),
+              if (isRight) const Icon(Icons.check_circle_rounded, color: C.safe, size: 24),
+              if (isWrongPick) const Icon(Icons.cancel_rounded, color: C.red, size: 24),
             ],
           ),
         ),
@@ -142,25 +146,43 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
-  Widget _result() => Scaffold(
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 56),
-                const Spacer(),
-                Fit(Text('$_score/${_qs.length}', maxLines: 1, style: T.head(120).copyWith(letterSpacing: -7, height: 0.95))),
-                const SizedBox(height: 10),
-                Text('correct answers', style: T.sans(22, w: FontWeight.w600)),
-                const Spacer(),
-                BigButton('Done', onTap: () => Navigator.of(context).pop()),
-              ],
-            ),
+  Widget _result() {
+    final n = _qs.length;
+    final share = n == 0 ? 0.0 : _score / n;
+    final (title, color) = share >= 0.75
+        ? ('Nicely done', C.safe)
+        : share >= 0.5
+            ? ('Good effort', C.amber)
+            : ('Worth another look', C.red);
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 56),
+              const Spacer(),
+              Center(
+                child: ProgressRing(
+                  value: share,
+                  size: 160,
+                  color: color,
+                  child: Text('$_score/$n', style: T.sans(40, w: FontWeight.w800, ls: -1.5)),
+                ),
+              ),
+              const SizedBox(height: 22),
+              Text(title, textAlign: TextAlign.center, style: T.head(28)),
+              const SizedBox(height: 6),
+              Text('You got $_score of $n answers right.', textAlign: TextAlign.center, style: T.sans(15, c: C.muted, h: 1.45)),
+              const Spacer(),
+              BigButton('Done', onTap: () => Navigator.of(context).pop()),
+            ],
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Quiz answers point at a clause; show "Clause 15", not the server's internal id.

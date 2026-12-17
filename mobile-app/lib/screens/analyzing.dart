@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models.dart';
@@ -41,87 +40,84 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
         ? '${doc.pages} ${doc.pages == 1 ? 'page' : 'pages'} read'
         : (doc.pages > 1 ? 'Reading page ${(pagesDone + 1).clamp(1, doc.pages)} of ${doc.pages}' : 'Reading the pages');
 
+    final failed = doc.status == DocStatus.failed;
+
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TopBar(close: true, onBack: () => Navigator.of(context).popUntil((r) => r.isFirst)),
-              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TopBar(close: true, onBack: () => Navigator.of(context).popUntil((r) => r.isFirst)),
             ),
             Expanded(
               child: FillScroll(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
                 top: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: 26),
-                    Tag(doc.kind.fullLabel, color: doc.kind.tint),
-                    // The number shrinks to fit (e.g. "100") instead of running off the screen.
-                    Fit(
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('$pct', style: T.head(190).copyWith(height: 0.95, letterSpacing: -12)),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 14, left: 4),
-                            child: Text('%', style: T.head(54).copyWith(letterSpacing: -2)),
-                          ),
-                        ],
+                    const SizedBox(height: 14),
+                    if (failed) ...[
+                      const IconTile(Icons.error_rounded, bg: C.redTint, color: C.red, size: 84, iconSize: 40),
+                      const SizedBox(height: 20),
+                      Text('We couldn’t finish this document', textAlign: TextAlign.center, style: T.sans(20, w: FontWeight.w700, ls: -0.3, h: 1.25)),
+                      const SizedBox(height: 6),
+                      Text(doc.error ?? 'We could not analyse this document. Try again.', textAlign: TextAlign.center, style: T.sans(15, c: C.muted, h: 1.45)),
+                    ] else ...[
+                      ProgressRing(
+                        value: v,
+                        size: 180,
+                        child: Text('$pct%', style: T.sans(44, w: FontWeight.w800, ls: -1.5)),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        for (var i = 0; i < 3; i++) ...[
-                          if (i > 0) const SizedBox(width: 6),
-                          Expanded(
-                            child: Container(
-                              height: 4,
-                              alignment: Alignment.centerLeft,
-                              decoration: BoxDecoration(color: const Color(0xFFE0DED8), borderRadius: BorderRadius.circular(2)),
-                              child: FractionallySizedBox(
-                                widthFactor: max(0.0, min(1.0, v * 3 - i)),
-                                child: Container(decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(2))),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 32),
-                    _step(0, stage, readLabel),
-                    _step(1, stage, 'Finding clauses'),
-                    _step(2, stage, 'Checking Pakistani law'),
-                    if (doc.status == DocStatus.failed) ...[
-                      Text(doc.error ?? 'We could not analyse this document.', style: T.sans(16, c: C.red, h: 1.35)),
-                      const SizedBox(height: 16),
-                      BigButton('Try again', onTap: () => s.retry(doc)),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 20),
+                      Text('Reading your ${doc.kind == DocKind.agreement || doc.kind == DocKind.other ? 'document' : 'letter'}', style: T.sans(20, w: FontWeight.w700, ls: -0.3)),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${doc.title} · ${doc.pages} ${doc.pages == 1 ? 'page' : 'pages'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.sans(15, c: C.muted),
+                      ),
                     ],
+                    const SizedBox(height: 22),
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(children: [
+                        _step(0, stage, readLabel, failed),
+                        const Divider(height: 1, thickness: 1, color: C.line),
+                        _step(1, stage, 'Finding clauses', failed),
+                        const Divider(height: 1, thickness: 1, color: C.line),
+                        _step(2, stage, 'Checking Pakistani law', failed),
+                      ]),
+                    ),
                   ],
                 ),
-                bottom: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 16),
-                    Text('Keep using BURHAN — this continues in the background.', style: T.sans(15.5, c: C.muted, h: 1.35)),
-                    const SizedBox(height: 8),
-                  ],
+                bottom: Padding(
+                  padding: const EdgeInsets.only(top: 16, bottom: 8),
+                  child: Text(
+                    failed ? '' : 'Keep using BURHAN — this continues in the background.',
+                    textAlign: TextAlign.center,
+                    style: T.sans(13, c: C.muted, h: 1.4),
+                  ),
                 ),
               ),
             ),
             // Always on screen, whatever the text size.
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-              child: BigButton('Back to Home', light: true, onTap: () {
-                s.setTab(0);
-                Navigator.of(context).popUntil((r) => r.isFirst);
-              }),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (failed) ...[
+                    BigButton('Try again', icon: Icons.refresh_rounded, onTap: () => s.retry(doc)),
+                    const SizedBox(height: 8),
+                  ],
+                  BigButton('Back to Home', light: true, onTap: () {
+                    s.setTab(0);
+                    Navigator.of(context).popUntil((r) => r.isFirst);
+                  }),
+                ],
+              ),
             ),
           ],
         ),
@@ -129,31 +125,35 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
     );
   }
 
-  Widget _step(int i, int stage, String label) {
+  /// One line of the checklist: done (green tick), running (spinner), waiting (grey dot) or, when the
+  /// whole analysis failed, the step it stopped at in coral.
+  Widget _step(int i, int stage, String label, bool failed) {
     final done = i < stage;
     final active = i == stage;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
+    final stopped = failed && active;
+    return SizedBox(
+      height: 52,
       child: Row(
         children: [
           SizedBox(
             width: 24,
             height: 24,
             child: done
-                ? const Icon(Icons.check_circle, size: 24, color: C.ink)
-                : active
-                    ? const Padding(
-                        padding: EdgeInsets.all(2),
-                        child: CircularProgressIndicator(strokeWidth: 2.4, color: C.ink, backgroundColor: Color(0xFFE0DED8)),
-                      )
-                    : Center(
-                        child: Container(width: 7, height: 7, decoration: const BoxDecoration(color: C.faint, shape: BoxShape.circle))),
+                ? const Icon(Icons.check_circle_rounded, size: 24, color: C.safe)
+                : stopped
+                    ? const Icon(Icons.error_rounded, size: 24, color: C.red)
+                    : active
+                        ? const Padding(
+                            padding: EdgeInsets.all(2),
+                            child: CircularProgressIndicator(strokeWidth: 2.4, color: C.brand, backgroundColor: Color(0xFFE0DED8)),
+                          )
+                        : const Icon(Icons.radio_button_unchecked_rounded, size: 24, color: C.faint),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Text(
               label,
-              style: T.sans(19, w: done || active ? FontWeight.w700 : FontWeight.w400, c: done || active ? C.ink : C.muted, ls: -0.3),
+              style: T.sans(15, w: done || active ? FontWeight.w600 : FontWeight.w400, c: stopped ? C.red : (done || active ? C.ink : C.muted)),
             ),
           ),
         ],

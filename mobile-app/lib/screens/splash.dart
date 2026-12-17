@@ -46,10 +46,10 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     super.dispose();
   }
 
-  // The folder sits exactly where Android's launch screen draws it
+  // The logo sits exactly where Android's launch screen draws it
   // (android/app/src/main/res/drawable/launch_background.xml: 38dp from the left, centred vertically),
-  // so tapping the app icon shows the folder once and the words appear beside it.
-  static const _logoW = 64.0, _logoH = _logoW * 0.8, _left = 38.0;
+  // so tapping the app icon shows the logo once and the words appear beside it.
+  static const _logoW = 64.0, _logoH = _logoW, _left = 38.0;
 
   /// Fades [child] in while it rises a little, during [from]..[to] of the animation.
   Widget _rise(double from, double to, Widget child) {
@@ -65,7 +65,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     final mq = MediaQuery.of(context);
     final centre = mq.size.height / 2;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Colors.white, // matches Android's launch screen (launch_background.xml)
       body: Stack(
         children: [
           const Positioned(left: _left, top: 0, bottom: 0, child: Center(child: FolderLogo(width: _logoW))),
@@ -76,9 +76,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _rise(0.10, 0.45, Text('BURHAN', maxLines: 1, style: T.sans(34, w: FontWeight.w800, ls: 6))),
+                _rise(0.10, 0.45, Text('BURHAN', maxLines: 1, style: T.sans(34, w: FontWeight.w800, ls: 6, c: C.brand))),
                 const SizedBox(height: 14),
-                _rise(0.40, 0.75, Text('برہان', style: T.urdu(38, h: 1.6))),
+                _rise(0.40, 0.75, Text('برہان', style: T.urdu(38, h: 1.6, c: C.brand))),
               ],
             ),
           ),
@@ -86,7 +86,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             left: _left,
             right: 32,
             bottom: mq.padding.bottom + 32,
-            child: _rise(0.70, 1.0, Text('Filing Made Simple.', style: T.sans(16, w: FontWeight.w600))),
+            child: _rise(0.70, 1.0, Text('Filing Made Simple.', style: T.sans(16, w: FontWeight.w600, c: C.muted))),
           ),
         ],
       ),

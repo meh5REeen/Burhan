@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     MAX_UPLOAD_MB: int = 25
     MAX_FILES_PER_DOCUMENT: int = 40
 
-    # OCR: "tesseract" (CPU, default), "surya" or "qaari" (GPU), "gemini" (cloud, sends pages to Google).
+    # OCR: "tesseract" (CPU, default), "surya" (GPU).
     OCR_ENGINE: str = "tesseract"
     OCR_LANGUAGE: str = "auto"
 

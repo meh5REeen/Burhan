@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'analyzing.dart';
 import 'results.dart';
+import '../widgets/doc_row.dart';
 
 void openDoc(BuildContext context, LegalDoc doc, {int tab = 0}) {
   final s = context.read<AppState>();
@@ -15,96 +16,65 @@ void openDoc(BuildContext context, LegalDoc doc, {int tab = 0}) {
     case DocStatus.analyzing:
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => AnalyzingScreen(doc: doc)));
     case DocStatus.failed:
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          title: Text('Could not read this document', style: T.sans(18, w: FontWeight.w700)),
-          content: Text('Try analyzing ${doc.title} again.', style: T.sans(15, c: C.muted)),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Cancel', style: T.sans(15, w: FontWeight.w600, c: C.muted))),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                s.retry(doc);
-              },
-              child: Text('Try again', style: T.sans(15, w: FontWeight.w700)),
-            ),
-          ],
-        ),
+      showAppDialog(
+        context,
+        icon: Icons.error_outline_rounded,
+        title: "Couldn't read ${doc.title}",
+        body: 'The text was too faint or the pages were cut off. Try analyzing it again.',
+        action: 'Try again',
+        onAction: () => s.retry(doc),
       );
   }
 }
 
 void showDocActions(BuildContext context, LegalDoc doc) {
   final s = context.read<AppState>();
-  showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withOpacity(0.32),
-    // Without this the sheet is capped at 9/16 of the screen and the Delete row was cut off.
-    isScrollControlled: true,
+  showAppSheet<void>(
+    context,
     builder: (ctx) {
-      Widget row(IconData icon, String label, VoidCallback onTap, {Color color = C.ink}) => Tap(
-            onTap: () {
-              Navigator.pop(ctx);
-              onTap();
-            },
-            child: SizedBox(
-              height: 56,
-              child: Row(children: [
-                Icon(icon, size: 26, color: color),
-                const SizedBox(width: 20),
-                Expanded(
-                    child: Text(label,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(20, w: FontWeight.w600, c: color, ls: -0.3))),
-              ]),
+      Widget row(IconData icon, String label, VoidCallback onTap, {Color color = C.ink, Color? tile}) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Tap(
+              onTap: () {
+                Navigator.pop(ctx);
+                onTap();
+              },
+              child: Container(
+                height: 58,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(R.md)),
+                child: Row(children: [
+                  IconTile(icon, bg: tile ?? C.brandSoft, color: color == C.ink ? C.brand : color, size: 36, iconSize: 20),
+                  const SizedBox(width: 14),
+                  Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(16, w: FontWeight.w600, c: color))),
+                ]),
+              ),
             ),
           );
-      return SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(padding: const EdgeInsets.only(left: 16), child: Tag(doc.kind.tag, color: doc.kind.tint)),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(24, 22, 24, 32),
-              decoration: BoxDecoration(
-                color: doc.kind.tint,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(doc.title, style: T.head(30)),
-                    const SizedBox(height: 8),
-                    Row(children: [
-                      if (doc.status == DocStatus.ready) ...[RiskBars(doc.risk, scale: 0.9), const SizedBox(width: 10)],
-                      Flexible(
-                        child: Text(
-                          '${doc.subtitle} · ${doc.pages} pages · ${fmtDate(doc.date, year: true)}',
-                          style: T.sans(15, c: C.muted),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ]),
-                    const SizedBox(height: 22),
-                    row(Icons.description_outlined, 'Open', () => openDoc(context, doc)),
-                    row(Icons.speaker_notes_outlined, 'Ask about it', () {
-                      if (doc.status == DocStatus.ready) s.openAsk(context, doc);
-                    }),
-                    row(Icons.edit_outlined, 'Rename', () => _rename(context, doc)),
-                    row(Icons.delete_outline, 'Delete', () => _confirmDelete(context, doc), color: C.red),
-                  ],
-                ),
-              ),
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            IconTile(docIcon(doc.kind), size: 48, iconSize: 24),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(doc.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.sans(17, w: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text('${doc.subtitle} · ${doc.pages} pages · ${fmtDate(doc.date, year: true)}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(13, c: C.muted)),
+              ]),
             ),
-          ],
-        ),
+          ]),
+          const SizedBox(height: 18),
+          row(Icons.description_rounded, 'Open', () => openDoc(context, doc)),
+          row(Icons.chat_bubble_rounded, 'Ask about it', () {
+            if (doc.status == DocStatus.ready) s.openAsk(context, doc);
+          }),
+          row(Icons.edit_rounded, 'Rename', () => _rename(context, doc)),
+          row(Icons.delete_rounded, 'Delete', () => _confirmDelete(context, doc), color: C.red, tile: C.redTint),
+        ],
       );
     },
   );
@@ -115,43 +85,55 @@ void _rename(BuildContext context, LegalDoc doc) {
   final ctl = TextEditingController(text: doc.title);
   showDialog<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: Colors.white,
-      title: Text('Rename', style: T.sans(18, w: FontWeight.w700)),
-      content: TextField(controller: ctl, autofocus: true, style: T.sans(17)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Cancel', style: T.sans(15, w: FontWeight.w600, c: C.muted))),
-        TextButton(
-          onPressed: () {
-            final v = ctl.text.trim();
-            Navigator.pop(ctx);
-            if (v.isNotEmpty) s.rename(doc, v);
-          },
-          child: Text('Save', style: T.sans(15, w: FontWeight.w700)),
+    barrierColor: const Color(0x5C14181C),
+    builder: (ctx) => Dialog(
+      backgroundColor: C.paper,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(R.sheet)),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Rename document', style: T.sans(20, w: FontWeight.w700)),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctl,
+              autofocus: true,
+              style: T.sans(16),
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: C.bg,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(R.sm), borderSide: BorderSide.none),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(R.sm), borderSide: const BorderSide(color: C.brand, width: 2)),
+              ),
+            ),
+            const SizedBox(height: 18),
+            BigButton('Save', onTap: () {
+              final v = ctl.text.trim();
+              Navigator.pop(ctx);
+              if (v.isNotEmpty) s.rename(doc, v);
+            }),
+            const SizedBox(height: 4),
+            Center(child: TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Cancel', style: T.sans(15, w: FontWeight.w600, c: C.muted)))),
+          ],
         ),
-      ],
+      ),
     ),
   );
 }
 
 void _confirmDelete(BuildContext context, LegalDoc doc) {
   final s = context.read<AppState>();
-  showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: Colors.white,
-      title: Text('Delete ${doc.title}?', style: T.sans(18, w: FontWeight.w700)),
-      content: Text('This removes it from this phone. It cannot be undone.', style: T.sans(15, c: C.muted)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Cancel', style: T.sans(15, w: FontWeight.w600, c: C.muted))),
-        TextButton(
-          onPressed: () {
-            Navigator.pop(ctx);
-            s.remove(doc);
-          },
-          child: Text('Delete', style: T.sans(15, w: FontWeight.w700, c: C.red)),
-        ),
-      ],
-    ),
+  showAppDialog(
+    context,
+    icon: Icons.delete_rounded,
+    title: 'Delete ${doc.title}?',
+    body: 'This removes the document and its analysis from your account. It cannot be undone.',
+    action: 'Delete',
+    danger: true,
+    onAction: () => s.remove(doc),
   );
 }

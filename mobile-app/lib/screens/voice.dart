@@ -75,14 +75,14 @@ class _VoiceScreenState extends State<VoiceScreen> {
 
   Widget _transcript() {
     if (_failed) {
-      return Text('Microphone is not available.', style: T.head(34, c: C.faint));
+      return Text('Microphone is not available.', style: T.head(28, c: C.faint));
     }
     final parts = _words.split(' ').where((w) => w.isNotEmpty).toList();
-    if (parts.isEmpty) return Text('Say your question…', style: T.head(40, c: C.faint));
+    if (parts.isEmpty) return Text('Say your question…', style: T.head(32, c: C.faint));
     final split = parts.length > 2 ? parts.length - 2 : 0;
     return Text.rich(TextSpan(children: [
-      TextSpan(text: parts.take(split).join(' ') + (split > 0 ? ' ' : ''), style: T.head(40)),
-      TextSpan(text: parts.skip(split).join(' ') + (_stt.isListening ? '…' : ''), style: T.head(40, c: C.faint)),
+      TextSpan(text: parts.take(split).join(' ') + (split > 0 ? ' ' : ''), style: T.head(32)),
+      TextSpan(text: parts.skip(split).join(' ') + (_stt.isListening ? '…' : ''), style: T.head(32, c: C.faint)),
     ]));
   }
 
@@ -91,7 +91,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -99,8 +99,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Transform.translate(
-                    offset: const Offset(-14, 0),
-                    child: TopIcon(Icons.close, onTap: () async {
+                    offset: const Offset(-6, 0),
+                    child: TopIcon(Icons.close_rounded, onTap: () async {
                       await _stt.cancel();
                       if (context.mounted) Navigator.of(context).pop();
                     }),
@@ -118,15 +118,26 @@ class _VoiceScreenState extends State<VoiceScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 22),
-              Tag(widget.context, color: C.surface),
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 14, 6),
+                  decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(999)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.description_rounded, size: 16, color: C.muted),
+                    const SizedBox(width: 6),
+                    Flexible(child: Text(widget.context, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(12, w: FontWeight.w700, c: C.muted))),
+                  ]),
+                ),
+              ),
               const SizedBox(height: 22),
               Row(children: [
-                Container(width: 8, height: 8, decoration: const BoxDecoration(color: C.burgundy, shape: BoxShape.circle)),
+                Container(width: 8, height: 8, decoration: BoxDecoration(color: _failed ? C.faint : C.brand, shape: BoxShape.circle)),
                 const SizedBox(width: 8),
-                Expanded(child: Text(_failed ? 'Unavailable' : 'Listening', style: T.sans(15, w: FontWeight.w700, c: C.burgundy))),
+                Expanded(child: Text(_failed ? 'Unavailable' : 'Listening…', style: T.sans(14, w: FontWeight.w700, c: _failed ? C.muted : C.brand))),
               ]),
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
               Expanded(
                 child: SingleChildScrollView(reverse: true, child: SizedBox(width: double.infinity, child: _transcript())),
               ),
@@ -137,14 +148,18 @@ class _VoiceScreenState extends State<VoiceScreen> {
                 child: Tap(
                   onTap: _finish,
                   child: Container(
-                    width: 94,
-                    height: 94,
-                    decoration: const BoxDecoration(color: C.ink, shape: BoxShape.circle),
+                    width: 88,
+                    height: 88,
+                    decoration: const BoxDecoration(
+                      color: C.red,
+                      shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: C.redTint, spreadRadius: 10)],
+                    ),
                     child: Center(
                       child: Container(
                         width: 30,
                         height: 30,
-                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
                       ),
                     ),
                   ),
@@ -172,9 +187,9 @@ class _VoiceScreenState extends State<VoiceScreen> {
                     ? Container(
                         width: 6,
                         height: 10 + 88 * shown[i],
-                        decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(3)),
+                        decoration: BoxDecoration(color: C.brand, borderRadius: BorderRadius.circular(3)),
                       )
-                    : Container(width: 6, height: 6, decoration: const BoxDecoration(color: Color(0xFFD9D7D1), shape: BoxShape.circle)),
+                    : Container(width: 6, height: 6, decoration: const BoxDecoration(color: Color(0xFFD5D2CB), shape: BoxShape.circle)),
             ],
           );
         }),

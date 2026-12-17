@@ -24,7 +24,6 @@ OCR (default, local):
                         English-only pages keep the Tesseract reading (same
                         accuracy, faster). Falls back to Tesseract if the Surya
                         server is unavailable.
-Other engines: "qaari" (local VLM, GPU; measured worse), "gemini" (cloud, opt-in).
 """
 
 from __future__ import annotations
@@ -37,14 +36,13 @@ from typing import Callable, Optional
 
 from PIL import Image, ImageSequence
 
-from ..ocr.gemini_engine import GeminiError, GeminiOCREngine
 from ..ocr.layout import PageLayout, analyze_page
 from ..ocr.text_extractor import extract_docx_text, is_usable_text
 from ..utils.urdu_utils import detect_script, normalize_urdu_text
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
 SUPPORTED_EXTENSIONS = IMAGE_EXTENSIONS | {".pdf", ".docx"}
-OCR_ENGINES = ("tesseract", "surya", "qaari", "gemini")
+OCR_ENGINES = ("tesseract", "surya")
 LANGUAGES = ("auto", "english", "urdu")
 DEFAULT_OCR_ENGINE = "tesseract"
 
@@ -57,45 +55,14 @@ _FOREIGN_SCRIPTS = re.compile(
     r"ᄀ-ᇿ぀-ヿ㐀-䶿一-鿿가-힯]+"
 )
 _ALNUM = re.compile(r"[0-9A-Za-z؀-ۿݐ-ݿ]")
-# Qwen2-VL sometimes answers a logo/picture crop with bounding boxes: "(103,125),(896,874)"
-_BOX_COORDS = re.compile(r"\(\s*\d+\s*,\s*\d+\s*\)\s*,?\s*\(\s*\d+\s*,\s*\d+\s*\)")
-
 LOW_CONFIDENCE = 40.0   # Tesseract mean word confidence below this -> warn
 UNREADABLE_FRAGMENT = 30.0  # orphan-mark segments below this confidence are skipped
-
-
-def collapse_repeats(text: str, max_n: int = 40) -> str:
-    """
-    Remove VLM generation loops, keeping the phrase once:
-      - short phrases (1-3 words) repeated 3+ times in a row
-      - longer phrases (4+ words) repeated 2+ times in a row
-    Normal Urdu repeats like "کے ... کے" are never consecutive phrases, so are kept.
-    """
-    words = text.split()
-    out: list[str] = []
-    i = 0
-    while i < len(words):
-        collapsed = False
-        for n in range(1, min(max_n, len(words) - i) + 1):
-            unit = words[i:i + n]
-            reps = 1
-            while words[i + reps * n:i + (reps + 1) * n] == unit:
-                reps += 1
-            if reps >= (2 if n >= 4 else 3):
-                out.extend(unit)
-                i += reps * n
-                collapsed = True
-                break
-        if not collapsed:
-            out.append(words[i])
-            i += 1
-    return " ".join(out)
 
 
 @dataclass
 class PageResult:
     page_number: int
-    method: str                 # "digital_text" | "ocr_tesseract" | "ocr_qaari" | "ocr_gemini" | "docx"
+    method: str                 # "digital_text" | "ocr_tesseract" | "ocr_surya" | "docx"
     text: str
     language: str               # "english" | "urdu" | "mixed" | "unknown"
     processing_time_seconds: float
@@ -138,9 +105,7 @@ class DocumentOCRPipeline:
         self.force_ocr = force_ocr
         self.batch_size = batch_size
         self._tesseract = None
-        self._qaari = None
         self._surya = None
-        self._gemini: Optional[GeminiOCREngine] = None
         self._language = "auto"  # request-scoped, set by extract()
 
     # ----------------------------------------------------------------- engines
@@ -152,16 +117,6 @@ class DocumentOCRPipeline:
         return self._tesseract
 
     @property
-    def qaari(self):
-        """Qaari VLM (optional engine), loaded lazily: needs a GPU and ~4.5 GB."""
-        if self._qaari is None:
-            from ..ocr.qaari_engine import QaariOCREngine
-            self._qaari = QaariOCREngine(max_pixels=512 * 28 * 28)
-        if not self._qaari.is_loaded():
-            self._qaari.load_model()
-        return self._qaari
-
-    @property
     def surya(self):
         """Surya 2.5 page reader (llama-server is started on first use if needed)."""
         if self._surya is None:
@@ -171,12 +126,9 @@ class DocumentOCRPipeline:
 
     def warm_up(self, ocr_engine: str = DEFAULT_OCR_ENGINE) -> None:
         """Check / load the OCR engine ahead of the first request."""
-        if ocr_engine == "qaari":
-            _ = self.qaari
-        else:
-            _ = self.tesseract
-            if ocr_engine == "surya":
-                self.surya.ensure_ready()
+        _ = self.tesseract
+        if ocr_engine == "surya":
+            self.surya.ensure_ready()
 
     # ------------------------------------------------------------------ public
     def extract(
@@ -184,7 +136,6 @@ class DocumentOCRPipeline:
         path: str | Path,
         progress: Optional[ProgressCallback] = None,
         ocr_engine: str = DEFAULT_OCR_ENGINE,
-        gemini_api_key: Optional[str] = None,
         language: str = "auto",
         known_pages: Optional[dict[int, PageResult]] = None,
         on_page: Optional[Callable[[int, int, PageResult], None]] = None,
@@ -193,29 +144,19 @@ class DocumentOCRPipeline:
         known_pages: pages already read in an earlier, interrupted run (page number -> result); they are not read again.
         on_page(page_number, page_total, result): called after each page of a PDF or image file, e.g. to show
         progress and keep the page in case the run is interrupted.
-        ocr_engine: "tesseract" (default, local), "qaari" (local VLM) or
-        "gemini" (cloud, opt-in). Only pages that need OCR use the engine;
-        digital text layers never do.
-        gemini_api_key: per-request key; otherwise GEMINI_API_KEY from env/.env.
+        ocr_engine: "tesseract" (default, local) or "surya" (local, GPU). Only pages that need OCR
+        use the engine; digital text layers never do.
         language: "auto" (route each line; best for mixed documents), "english"
-        or "urdu" (every line to that reader). Local engines only; Gemini reads
-        whole pages in any language.
+        or "urdu" (every line to that reader).
         """
         if ocr_engine not in OCR_ENGINES:
             raise ValueError(f"Unknown ocr_engine '{ocr_engine}'. Use one of: {', '.join(OCR_ENGINES)}")
         if language not in LANGUAGES:
             raise ValueError(f"Unknown language '{language}'. Use one of: {', '.join(LANGUAGES)}")
         self._language = language
-        gemini_api_key = (gemini_api_key or "").strip() or None
-        if ocr_engine == "gemini" and not (gemini_api_key or GeminiOCREngine.is_configured()):
-            raise ValueError("Gemini OCR requested but no API key was given "
-                             "(enter one on the page, or set GEMINI_API_KEY in the repo-root .env).")
-        # Request-scoped engine: a per-request key must not outlive this call
-        self._gemini = GeminiOCREngine(api_key=gemini_api_key) if ocr_engine == "gemini" else None
         try:
             return self._extract(Path(path), progress, ocr_engine, known_pages or {}, on_page)
         finally:
-            self._gemini = None
             self._language = "auto"
 
     def ocr_image(self, image: Image.Image, page_number: int = 1,
@@ -230,10 +171,7 @@ class DocumentOCRPipeline:
             return PageResult(page_number, f"ocr_{ocr_engine}", "", "unknown",
                               round(time.time() - start, 2),
                               warnings=["No text lines detected on page"], diagnostics=layout.diagnostics)
-        if ocr_engine == "qaari":
-            texts, confs, scripts = self._read_qaari(layout, language)
-        else:
-            texts, confs, scripts = self._read_tesseract(layout, language)
+        texts, confs, scripts = self._read_tesseract(layout, language)
         result = self._assemble(layout, texts, confs, scripts, page_number, f"ocr_{ocr_engine}", start)
         result.diagnostics["language_mode"] = language
         return result
@@ -279,29 +217,6 @@ class DocumentOCRPipeline:
     def _read_tesseract(self, layout: PageLayout, language: str = "auto"):
         readings = self.tesseract.read_lines([ln.image for ln in layout.lines], layout.text_height, language)
         return ([r.text for r in readings], [r.confidence for r in readings], [r.script for r in readings])
-
-    def _read_qaari(self, layout: PageLayout, language: str = "auto"):
-        """Qaari for Urdu/mixed lines, base Qwen2-VL (LoRA off) for Latin lines."""
-        engine = self.qaari
-        scale = max(1.0, 24.0 / max(1.0, layout.text_height))
-        crops = [ln.image if scale == 1.0 else
-                 ln.image.resize((int(ln.image.width * scale), int(ln.image.height * scale)), Image.LANCZOS)
-                 for ln in layout.lines]
-        if language == "auto":
-            is_urdu = engine.detect_urdu_script(crops)
-        else:
-            is_urdu = [language == "urdu"] * len(crops)
-        texts = [""] * len(crops)
-        u_idx = [i for i, u in enumerate(is_urdu) if u]
-        e_idx = [i for i, u in enumerate(is_urdu) if not u]
-        for i, t in zip(u_idx, engine.ocr_images([crops[i] for i in u_idx], language_hint="mixed",
-                                                 batch_size=self.batch_size)):
-            texts[i] = collapse_repeats(_BOX_COORDS.sub("", t).strip())
-        for i, t in zip(e_idx, engine.ocr_images([crops[i] for i in e_idx], prompt=engine.ENGLISH_LINE_PROMPT,
-                                                 use_adapter=False, batch_size=self.batch_size)):
-            texts[i] = collapse_repeats(_BOX_COORDS.sub("", t).strip())
-        scripts = ["urdu" if u else "english" for u in is_urdu]
-        return texts, [-1.0] * len(texts), scripts
 
     # ------------------------------------------------------------- assembly
     def _assemble(self, layout: PageLayout, texts, confs, scripts, page_number, method, start) -> PageResult:
@@ -360,30 +275,7 @@ class DocumentOCRPipeline:
 
     # ------------------------------------------------------------- internals
     def _ocr_page(self, image: Image.Image, page_number: int, ocr_engine: str) -> PageResult:
-        if ocr_engine == "gemini":
-            try:
-                return self.ocr_image_gemini(image, page_number)
-            except GeminiError as e:
-                # Quota / network trouble mid-document: finish locally rather than fail
-                result = self.ocr_image(image, page_number, DEFAULT_OCR_ENGINE)
-                result.warnings.insert(0, f"Gemini failed ({e}); this page was read with the local engine")
-                return result
         return self.ocr_image(image, page_number, ocr_engine)
-
-    def ocr_image_gemini(self, image: Image.Image, page_number: int = 1) -> PageResult:
-        """Whole-page OCR via Gemini (cloud). Raises GeminiError on failure."""
-        start = time.time()
-        if self._gemini is None:
-            self._gemini = GeminiOCREngine()
-        text = normalize_urdu_text(self._gemini.extract_page(image))
-        return PageResult(
-            page_number=page_number,
-            method="ocr_gemini",
-            text=text,
-            language=detect_script(text),
-            processing_time_seconds=round(time.time() - start, 2),
-            line_count=text.count("\n") + 1 if text else 0,
-        )
 
     def _extract(self, path: Path, progress: Optional[ProgressCallback], ocr_engine: str,
                  known: Optional[dict[int, PageResult]] = None,

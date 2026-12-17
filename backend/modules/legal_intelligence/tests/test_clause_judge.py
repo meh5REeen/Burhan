@@ -210,7 +210,7 @@ def test_show_prompt_does_not_construct_a_client(monkeypatch, capsys):
 
 
 def test_eval_set_covers_every_required_kind_and_is_not_lawyer_reviewed():
-    payload = json.loads((ROOT / "data" / "clause_eval.json").read_text(encoding="utf-8"))
+    payload = json.loads((ROOT / "temp_data" / "clause_eval.json").read_text(encoding="utf-8"))
     assert payload["lawyer_reviewed"] is False
     rows = payload["clauses"]
     assert 15 <= len(rows) <= 30
@@ -223,8 +223,8 @@ def test_eval_set_covers_every_required_kind_and_is_not_lawyer_reviewed():
 
 
 def test_edge_cases_are_separate_from_the_main_set():
-    payload = json.loads((ROOT / "data" / "clause_edge_cases.json").read_text(encoding="utf-8"))
-    main = json.loads((ROOT / "data" / "clause_eval.json").read_text(encoding="utf-8"))
+    payload = json.loads((ROOT / "temp_data" / "clause_edge_cases.json").read_text(encoding="utf-8"))
+    main = json.loads((ROOT / "temp_data" / "clause_eval.json").read_text(encoding="utf-8"))
     assert payload["lawyer_reviewed"] is False
     rows = payload["clauses"]
     assert 10 <= len(rows) <= 20

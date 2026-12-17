@@ -89,40 +89,46 @@ class _OriginalViewerScreenState extends State<OriginalViewerScreen> {
   void _jump() {
     final a = _analysis;
     if (a == null) return;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.6),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-            shrinkWrap: true,
-            children: [
-              Text('Jump to clause', style: T.head(24)),
-              const SizedBox(height: 12),
-              for (final c in a.clauses)
-                Tap(
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _go(c.page).then((_) {
-                      if (mounted) setState(() => _selected = c.ref);
-                    });
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(children: [
-                      SizedBox(width: 44, child: Fit(Text(c.number, maxLines: 1, style: T.sans(17, w: FontWeight.w800)))),
-                      Expanded(child: Text(c.title, style: T.sans(17, w: FontWeight.w600))),
-                      const SizedBox(width: 8),
-                      Text('p. ${c.page}', style: T.sans(14, c: C.muted)),
-                    ]),
-                  ),
+    showAppSheet<void>(
+      context,
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.55),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Jump to clause', style: T.sans(20, w: FontWeight.w700, ls: -0.3)),
+            const SizedBox(height: 12),
+            Flexible(
+              child: AppCard(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: [
+                    for (final c in a.clauses)
+                      Tap(
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _go(c.page).then((_) {
+                            if (mounted) setState(() => _selected = c.ref);
+                          });
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(children: [
+                            SizedBox(width: 44, child: Fit(Text(c.number, maxLines: 1, style: T.sans(15, w: FontWeight.w800)))),
+                            Expanded(child: Text(c.title, style: T.sans(15, w: FontWeight.w600))),
+                            const SizedBox(width: 8),
+                            Text('p. ${c.page}', style: T.sans(13, c: C.muted)),
+                          ]),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
-          ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -135,31 +141,24 @@ class _OriginalViewerScreenState extends State<OriginalViewerScreen> {
         child: Column(
           children: [
             TopBar(
-              title: 'Original',
-              trailing: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 24),
-                  child: Text('$_page / $_count', style: T.sans(16, w: FontWeight.w700)),
-                ),
-              ],
+              title: 'Original · $_page / $_count',
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
               child: SegBar(items: const ['Original', 'Highlights', 'Simple'], index: _mode, onChanged: (i) => setState(() => _mode = i)),
             ),
             Expanded(
               child: Container(
                 width: double.infinity,
-                color: const Color(0xFFF7F6F3),
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                color: C.bg,
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
                 child: Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    border: Border.all(color: C.line),
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(R.lg)),
                   ),
                   child: _loading
-                      ? const Center(child: CircularProgressIndicator(color: C.ink))
+                      ? const Center(child: CircularProgressIndicator(color: C.brand))
                       : _error != null
                           ? Center(
                               child: Padding(
@@ -177,25 +176,33 @@ class _OriginalViewerScreenState extends State<OriginalViewerScreen> {
               ),
             ),
             Container(
-              decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.line))),
-              height: 62,
+              color: C.paper,
+              height: 64,
               child: Row(
                 children: [
-                  Opacity(opacity: _page > 1 ? 1 : 0.3, child: TopIcon(Icons.chevron_left, onTap: () => _go(_page - 1))),
+                  const SizedBox(width: 6),
+                  Opacity(opacity: _page > 1 ? 1 : 0.3, child: TopIcon(Icons.chevron_left_rounded, onTap: () => _go(_page - 1))),
                   Expanded(
-                    child: Tap(
-                      onTap: _jump,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Flexible(child: Text('Jump to clause', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(16, w: FontWeight.w700))),
-                          const SizedBox(width: 6),
-                          const Icon(Icons.keyboard_arrow_down, size: 22),
-                        ],
+                    child: Center(
+                      child: Tap(
+                        onTap: _jump,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(999)),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(child: Text('Jump to clause', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(14, w: FontWeight.w600))),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.expand_more_rounded, size: 20),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  Opacity(opacity: _page < _count ? 1 : 0.3, child: TopIcon(Icons.chevron_right, onTap: () => _go(_page + 1))),
+                  Opacity(opacity: _page < _count ? 1 : 0.3, child: TopIcon(Icons.chevron_right_rounded, onTap: () => _go(_page + 1))),
+                  const SizedBox(width: 6),
                 ],
               ),
             ),
@@ -211,7 +218,7 @@ class _OriginalViewerScreenState extends State<OriginalViewerScreen> {
     Color? line;
     if (_mode == 1) {
       if (selected) {
-        bg = const Color(0xFFE3E2DE);
+        bg = C.brandSoft;
       } else if (p.risk == Risk.high) {
         bg = C.redTint;
         line = C.red;
@@ -274,11 +281,11 @@ class _OriginalViewerScreenState extends State<OriginalViewerScreen> {
                     onTap: () => context.read<AppState>().openAsk(context, widget.doc, question: 'Explain clause ${p.number}.'),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                      decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(999), boxShadow: Shadows.soft),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.speaker_notes_outlined, size: 20, color: Colors.white),
+                        const Icon(Icons.forum_rounded, size: 20, color: Colors.white),
                         const SizedBox(width: 10),
-                        Text('Ask BURHAN', style: T.sans(16, w: FontWeight.w700, c: Colors.white)),
+                        Text('Ask BURHAN about this', style: T.sans(14, w: FontWeight.w700, c: Colors.white)),
                       ]),
                     ),
                   ),
