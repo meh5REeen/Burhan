@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 EXTERNAL = ("groq", "ollama_remote")
 
-_SECRET_ENVS = ("GROQ_API_KEY", "OLLAMA_REMOTE_TOKEN", "OLLAMA_REMOTE_URL")
+_SECRET_ENVS = ("GROQ_API_KEY", "GROQ_API_KEY_2", "OLLAMA_REMOTE_TOKEN", "OLLAMA_REMOTE_URL")
 _BEARER = re.compile(r"Bearer\s+\S+")
 _NGROK = re.compile(r"https?://[A-Za-z0-9-]+\.ngrok-free\.app\S*")
 _HEX = re.compile(r"\b[0-9a-fA-F]{20,}\b")
