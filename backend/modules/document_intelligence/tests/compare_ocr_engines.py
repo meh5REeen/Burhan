@@ -6,7 +6,6 @@ Compare Urdu/English OCR engines on the same pages with the same scoring.
 
 Engines:
   pipeline   our full pipeline, default engine (layout.py + Tesseract line ensemble)
-  qaari      our pipeline with the Qaari reader (needs GPU)
   tesseract  plain whole-page Tesseract CLI with urd_naw+eng (baseline, no segmentation)
              env TESSERACT_CMD (default: C:\\Program Files\\Tesseract-OCR\\tesseract.exe)
              env TESSDATA_DIR  (folder containing urd_naw.traineddata; optional)
@@ -99,8 +98,6 @@ def run_pipeline(cases: list[dict], ocr_engine: str) -> dict[str, tuple[str, flo
         t0 = time.time()
         text = pipeline.ocr_image(Image.open(c["png"]), ocr_engine=ocr_engine).text
         out[c["id"]] = (text, time.time() - t0)
-    if pipeline._qaari is not None:
-        pipeline._qaari.unload_model()
     if pipeline._surya is not None:
         pipeline._surya.close()
     return out
@@ -197,7 +194,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Compare OCR engines")
     vlm_engines = [f"{m}_{mode}" for m in ("paddleocr-vl", "qwen3-vl") for mode in ("page", "lines")]
     ap.add_argument("--engines", nargs="+", default=["pipeline", "tesseract"],
-                    choices=["pipeline", "hybrid", "qaari", "tesseract", "surya", *vlm_engines])
+                    choices=["pipeline", "hybrid", "tesseract", "surya", *vlm_engines])
     ap.add_argument("--smeda-dir", type=Path, default=DEFAULT_SMEDA_DIR)
     ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("--tess-lang", default="urd_naw+eng")
@@ -223,7 +220,6 @@ def main() -> int:
         "tesseract": lambda: run_tesseract(cases, args.tess_lang),
         "surya": lambda: run_surya(cases),
         "pipeline": lambda: run_pipeline(cases, "tesseract"),
-        "qaari": lambda: run_pipeline(cases, "qaari"),
         "hybrid": lambda: run_pipeline(cases, "surya"),
     }
     for eng in vlm_engines:

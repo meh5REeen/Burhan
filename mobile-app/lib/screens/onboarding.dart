@@ -10,9 +10,9 @@ class OnboardingScreen extends StatelessWidget {
   const OnboardingScreen({super.key});
 
   static const _steps = [
-    ('Add it', 'Scan paper, or upload a PDF or Word file.'),
-    ('BURHAN reads it', 'Every clause, checked against Pakistani law.'),
-    ('Know what you sign', 'Risks and plain explanations, in English or Urdu.'),
+    (Icons.document_scanner_rounded, C.brandSoft, C.brand, 'Add it', 'Scan paper, or upload a PDF or Word file.'),
+    (Icons.manage_search_rounded, C.amberTint, C.amber, 'BURHAN reads it', 'Every clause, checked against Pakistani law.'),
+    (Icons.verified_rounded, C.greenTint, C.green, 'Know what you sign', 'A health score, risks and plain explanations in English or Urdu.'),
   ];
 
   @override
@@ -29,30 +29,37 @@ class OnboardingScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 14),
-                    Align(alignment: Alignment.centerRight, child: LangToggle(urdu: s.urdu, onChanged: s.setUrdu)),
-                    const SizedBox(height: 34),
-                    Text('Understand any legal document in three steps.', style: T.head(36)),
-                    const SizedBox(height: 44),
-                    for (var i = 0; i < _steps.length; i++)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const FolderLogo(width: 38),
+                        LangToggle(urdu: s.urdu, onChanged: s.setUrdu),
+                      ],
+                    ),
+                    const SizedBox(height: 30),
+                    Text('Understand any legal document, calmly.', style: T.head(30)),
+                    const SizedBox(height: 26),
+                    for (final step in _steps)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 30),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                                width: 66,
-                                child: Fit(Text('${i + 1}', maxLines: 1, style: T.head(56, w: FontWeight.w800).copyWith(height: 0.95)))),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(_steps[i].$1, style: T.sans(20, w: FontWeight.w700, ls: -0.3)),
-                                  const SizedBox(height: 4),
-                                  Text(_steps[i].$2, style: T.sans(17, c: C.muted, h: 1.35)),
-                                ],
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: AppCard(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              IconTile(step.$1, bg: step.$2, color: step.$3),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(step.$4, style: T.sans(16, w: FontWeight.w700)),
+                                    const SizedBox(height: 2),
+                                    Text(step.$5, style: T.sans(13, c: C.muted, h: 1.45)),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                   ],
@@ -64,12 +71,12 @@ class OnboardingScreen extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.lock_outline, size: 18, color: C.muted)),
+                        const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.lock_rounded, size: 18, color: C.muted)),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Your documents stay encrypted on this phone and are never shared without your permission.',
-                            style: T.sans(14.5, c: C.muted, h: 1.35),
+                            'Your documents are encrypted and only your account can open them.',
+                            style: T.sans(13, c: C.muted, h: 1.45),
                           ),
                         ),
                       ],
@@ -94,7 +101,7 @@ class OnboardingScreen extends StatelessWidget {
                     ));
                   }),
                   const SizedBox(height: 12),
-                  Center(child: Text('Legal information, not legal advice.', style: T.sans(13, c: C.muted))),
+                  Center(child: Text('Legal information, not legal advice.', style: T.sans(12.5, c: C.muted))),
                   const SizedBox(height: 14),
                 ],
               ),

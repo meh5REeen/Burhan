@@ -22,7 +22,7 @@ Then open:
 - http://127.0.0.1:8000/docs: Swagger API docs (`POST /api/v1/documents/extract`)
 - http://127.0.0.1:8000/api/v1/documents/health: engine status
 
-CLI: `python -m backend.modules.document_intelligence.demo file.pdf [--engine tesseract|surya|qaari|gemini]`
+CLI: `python -m backend.modules.document_intelligence.demo file.pdf [--engine tesseract|surya]`
 
 ## How it works
 
@@ -56,8 +56,6 @@ file -> PDF page with a real text layer? -- yes --> PyMuPDF text (instant, exact
 DOCX -> read directly from the document XML
 ```
 
-Optional engines: `qaari` (local vision-language model, GPU; measured worse) and `gemini`
-(cloud, opt-in switch on the page; page images are sent to Google).
 
 ## Measured quality
 

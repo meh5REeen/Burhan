@@ -8,7 +8,7 @@ Measured on identical line crops from ocr/layout.py
   Urdu lines      Tesseract `urd_naw` (Nastaliq fine-tune), run at
                   8 text sizes x 2 page-segmentation modes; per line
                   the reading with the highest mean word confidence  CER 10-18%
-                  (best single fixed setting: 18-20%; Qaari: 46-53% raw)
+                  (best single fixed setting: 18-20%)
 
 Why an ensemble: Tesseract is very sensitive to text size -- the same page
 swings from 18% to 77% CER between sizes, and the best size differs per

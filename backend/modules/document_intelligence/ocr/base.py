@@ -1,7 +1,7 @@
 """
 Abstract base class for OCR engines.
 
-All OCR engines (Qaari, PaddleOCR, UTRNet) implement this interface
+All OCR engines (Tesseract, Surya) implement this interface
 so they can be swapped transparently by the orchestrator.
 """
 

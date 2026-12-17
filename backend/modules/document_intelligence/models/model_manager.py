@@ -44,7 +44,7 @@ class ModelManager:
         Register a model factory for lazy loading.
         
         Args:
-            name: Unique model identifier (e.g., "qaari", "ner_urdu", "bge_m3")
+            name: Unique model identifier (e.g., "ner_urdu", "bge_m3")
             factory: Callable that loads and returns the model
             unload_fn: Optional callable to properly unload the model
         """

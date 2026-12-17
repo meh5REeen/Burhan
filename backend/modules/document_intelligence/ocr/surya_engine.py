@@ -36,7 +36,7 @@ from typing import Optional
 
 from PIL import Image
 
-from .gemini_engine import _setting
+from .env_settings import _setting
 
 DEFAULT_URL = "http://127.0.0.1:8090/v1"
 GGUF_REPO = "datalab-to/surya-ocr-2.5-gguf"

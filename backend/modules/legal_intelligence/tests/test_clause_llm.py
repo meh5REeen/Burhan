@@ -51,7 +51,7 @@ def _http_error(status, body=b"", headers=None, url="https://api.groq.com/openai
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
-    for name in ("GROQ_API_KEY", "OLLAMA_REMOTE_TOKEN", "OLLAMA_REMOTE_URL", "ALLOW_EXTERNAL_LLM"):
+    for name in ("GROQ_API_KEY", "GROQ_API_KEY_2", "OLLAMA_REMOTE_TOKEN", "OLLAMA_REMOTE_URL", "ALLOW_EXTERNAL_LLM"):
         monkeypatch.delenv(name, raising=False)
     guard._notice_printed = False
 
@@ -352,6 +352,47 @@ def test_second_429_raises_rate_limit(monkeypatch, caplog, capsys):
     assert slept == [30]
     assert len(client.calls) == 1
     assert_clean(caplog, capsys, caught.value)
+
+
+def test_a_rate_limited_key_falls_back_to_the_second_key_without_waiting(monkeypatch, caplog, capsys):
+    plant(monkeypatch)
+    monkeypatch.setenv("GROQ_API_KEY_2", "second-key-0123456789abcdefXYZ")
+    watch(caplog)
+    used = []
+
+    def handler(req, timeout):
+        used.append(req.get_header("Authorization"))
+        if len(used) == 1:
+            raise _http_error(429, "slow", {"Retry-After": "12"})
+        return Resp(200, _groq_body('{"findings": []}'))
+
+    _capture(monkeypatch, handler)
+    slept = []
+    monkeypatch.setattr("backend.modules.legal_intelligence.compliance.llm.groq.time.sleep", lambda seconds: slept.append(seconds))
+    client = GroqClient(JudgeConfig(provider="groq", model="openai/gpt-oss-20b"))
+    assert client.complete("s", "u", OUTPUT_SCHEMA) == '{"findings": []}'
+    assert used == [f"Bearer {KEY}", "Bearer second-key-0123456789abcdefXYZ"] and slept == []
+    client.complete("s", "u", OUTPUT_SCHEMA)                       # the next call starts with the key that worked
+    assert used[2] == "Bearer second-key-0123456789abcdefXYZ"
+    assert "second-key-0123456789abcdefXYZ" not in caplog.text + capsys.readouterr().err
+
+
+def test_when_both_keys_are_limited_it_waits_once_then_raises(monkeypatch, caplog, capsys):
+    plant(monkeypatch)
+    monkeypatch.setenv("GROQ_API_KEY_2", "second-key-0123456789abcdefXYZ")
+    attempts = {"n": 0}
+
+    def handler(req, timeout):
+        attempts["n"] += 1
+        raise _http_error(429, "slow", {"Retry-After": "5"})
+
+    _capture(monkeypatch, handler)
+    slept = []
+    monkeypatch.setattr("backend.modules.legal_intelligence.compliance.llm.groq.time.sleep", lambda seconds: slept.append(seconds))
+    client = GroqClient(JudgeConfig(provider="groq", model="openai/gpt-oss-20b"))
+    with pytest.raises(LLMError) as caught:
+        client.complete("s", "u", OUTPUT_SCHEMA)
+    assert caught.value.kind == "rate_limit" and attempts["n"] == 3 and slept == [5]
 
 
 @pytest.mark.parametrize("provider", ["groq", "ollama_local", "ollama_remote"])

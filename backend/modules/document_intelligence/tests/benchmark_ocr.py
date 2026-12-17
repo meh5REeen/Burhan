@@ -67,7 +67,7 @@ def main() -> int:
     ap.add_argument("--smeda-dir", type=Path, default=DEFAULT_SMEDA_DIR)
     ap.add_argument("--dpi", type=int, nargs="+", default=[200])
     ap.add_argument("--show", action="store_true", help="Print OCR output")
-    ap.add_argument("--engine", nargs="+", default=["tesseract"], choices=["tesseract", "qaari"],
+    ap.add_argument("--engine", nargs="+", default=["tesseract"], choices=["tesseract", "surya"],
                     help="Local OCR engine(s) to benchmark")
     args = ap.parse_args()
 

@@ -1,6 +1,7 @@
 """Groq chat completions. This is the only Groq code; removing the provider starts here.
 
-The only retry in the clause judge: one sleep and one repeat after HTTP 429. A second 429 raises.
+The only retry in the clause judge: after HTTP 429 the call goes to the next key at once (GROQ_API_KEY_2 is an optional
+fallback); when every key is limited it sleeps once and repeats. A 429 after that raises.
 """
 import json
 import os
@@ -21,29 +22,33 @@ class GroqClient(LLMClient):
         self.config = config
         self.calls = []
         self.rate_limited = False
+        self._first = 0                     # index of the key that worked last; the next call starts there
 
     def complete(self, system, user, schema) -> str:
         self.calls.append((system, user, schema))
         check(self.config)
-        key = os.environ.get("GROQ_API_KEY")
-        if not key:
+        keys = _keys()
+        if not keys:
             raise LLMError("GROQ_API_KEY is not set", "config")
         notice(self.config, safe_host(_URL))
         payload = self._payload(system, user, schema)
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {key}",
-            "User-Agent": _USER_AGENT,
-        }
-        status, response_headers, raw = self._attempt(payload, headers)
+        start = self._first % len(keys)
+        order = keys[start:] + keys[:start]
+        order_index = [(start + i) % len(keys) for i in range(len(keys))]
+        status = response_headers = raw = None
+        for position, key in enumerate(order):
+            status, response_headers, raw = self._attempt(payload, _headers(key))
+            self._log_limits(response_headers)
+            if status != 429:
+                self._first = order_index[position]
+                return self._read(status, raw)
+            self.rate_limited = True
+        time.sleep(_retry_after(response_headers))                  # every key is limited: wait once, try again
+        status, response_headers, raw = self._attempt(payload, _headers(order[0]))
         self._log_limits(response_headers)
         if status == 429:
-            self.rate_limited = True
-            time.sleep(_retry_after(response_headers))
-            status, response_headers, raw = self._attempt(payload, headers)
-            self._log_limits(response_headers)
-            if status == 429:
-                raise LLMError("Groq rate limit persisted after one retry", "rate_limit")
+            raise LLMError("Groq rate limit persisted after one retry", "rate_limit")
+        self._first = order_index[0]
         return self._read(status, raw)
 
     def _payload(self, system, user, schema) -> dict:
@@ -92,6 +97,20 @@ class GroqClient(LLMClient):
         limits = {key: value for key, value in headers.items() if key.lower().startswith("x-ratelimit")}
         if limits:
             LOG.info("groq rate headers %s", redact(json.dumps(limits, sort_keys=True)))
+
+
+def _keys() -> list[str]:
+    """GROQ_API_KEY, then the optional GROQ_API_KEY_2 (a different key; duplicates and blanks are ignored)."""
+    keys: list[str] = []
+    for name in ("GROQ_API_KEY", "GROQ_API_KEY_2"):
+        value = (os.environ.get(name) or "").strip()
+        if value and value not in keys:
+            keys.append(value)
+    return keys
+
+
+def _headers(key: str) -> dict:
+    return {"Content-Type": "application/json", "Authorization": f"Bearer {key}", "User-Agent": _USER_AGENT}
 
 
 def _error_detail(raw: bytes) -> str:

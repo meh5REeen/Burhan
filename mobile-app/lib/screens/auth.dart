@@ -8,7 +8,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'shell.dart';
 
-// Sign-up and log-in. Quiet type, soft grey fields, one black button, the switch to the other screen at the bottom.
+// Sign-up and log-in. White rounded fields on the mint page, one green pill button, the switch to the other screen at the bottom.
 
 final _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$');
 const _minPassword = 8;
@@ -92,7 +92,6 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
       body: SafeArea(
         child: AutofillGroup(
           child: FillScroll(
@@ -100,9 +99,9 @@ class _LoginScreenState extends State<LoginScreen> {
             top: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const FolderLogo(width: 46),
-                const SizedBox(height: 24),
-                Text('Welcome back', style: T.sans(24, w: FontWeight.w700, ls: -0.5, h: 1.2)),
+                const FolderLogo(width: 52),
+                const SizedBox(height: 22),
+                Text('Welcome back', style: T.head(28)),
                 const SizedBox(height: 6),
                 Text('Log in to see your documents.', style: T.sans(15, c: C.muted, h: 1.4)),
                 if (_banner != null) ...[const SizedBox(height: 18), AuthBanner(_banner!)],
@@ -201,36 +200,40 @@ class _SignUpScreenState extends State<SignUpScreen> {
   void _showTerms() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: C.bg,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(R.sheet))),
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Terms and privacy', style: T.sans(20, w: FontWeight.w700, ls: -0.4)),
+              Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: const Color(0xFFCFCCC5), borderRadius: BorderRadius.circular(3)))),
+              const SizedBox(height: 16),
+              Text('Terms and privacy', style: T.sans(20, w: FontWeight.w700, ls: -0.3)),
               const SizedBox(height: 14),
               for (final line in const [
-                'BURHAN gives legal information, not legal advice. For decisions about your case, talk to a lawyer.',
-                'The documents you upload are stored on the BURHAN server and only your account can open them.',
-                'You can delete any document, or all of them, from the app at any time.',
-                'Your password is stored only in scrambled form; nobody at BURHAN can read it.',
+                (Icons.gavel_rounded, 'BURHAN gives legal information, not legal advice. For decisions about your case, talk to a lawyer.'),
+                (Icons.lock_rounded, 'The documents you upload are stored on the BURHAN server and only your account can open them.'),
+                (Icons.delete_rounded, 'You can delete any document, or all of them, from the app at any time.'),
+                (Icons.key_rounded, 'Your password is stored only in scrambled form; nobody at BURHAN can read it.'),
               ])
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8, right: 10),
-                      child: Container(width: 5, height: 5, decoration: const BoxDecoration(color: C.muted, shape: BoxShape.circle)),
-                    ),
-                    Expanded(child: Text(line, style: T.sans(15, h: 1.45))),
-                  ]),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: AppCard(
+                    padding: const EdgeInsets.all(14),
+                    radius: R.md,
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(line.$1, size: 22, color: C.brand),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(line.$2, style: T.sans(13.5, h: 1.45))),
+                    ]),
+                  ),
                 ),
               const SizedBox(height: 8),
-              AuthButton('Close', onTap: () => Navigator.of(ctx).pop()),
+              AuthButton('I understand', onTap: () => Navigator.of(ctx).pop()),
             ],
           ),
         ),
@@ -242,7 +245,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
   Widget build(BuildContext context) {
     final canBack = Navigator.of(context).canPop();
     return Scaffold(
-      backgroundColor: Colors.white,
       body: SafeArea(
         child: AutofillGroup(
           child: FillScroll(
@@ -255,10 +257,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     padding: const EdgeInsets.only(bottom: 14),
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: Transform.translate(offset: const Offset(-12, 0), child: TopIcon(Icons.arrow_back, onTap: () => Navigator.of(context).maybePop())),
+                      child: Transform.translate(offset: const Offset(-12, 0), child: TopIcon(Icons.arrow_back_rounded, onTap: () => Navigator.of(context).maybePop())),
                     ),
                   ),
-                Text('Create your account', style: T.sans(24, w: FontWeight.w700, ls: -0.5, h: 1.2)),
+                Text('Create your account', style: T.head(28)),
                 const SizedBox(height: 6),
                 Text('Keep your documents safe and open them on any phone.', style: T.sans(15, c: C.muted, h: 1.4)),
                 if (_banner != null) ...[const SizedBox(height: 18), AuthBanner(_banner!)],
@@ -313,15 +315,15 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     children: [
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 120),
-                        width: 20,
-                        height: 20,
-                        margin: const EdgeInsets.only(top: 1, right: 11),
+                        width: 22,
+                        height: 22,
+                        margin: const EdgeInsets.only(top: 0, right: 12),
                         decoration: BoxDecoration(
-                          color: _agreed ? C.ink : Colors.white,
-                          borderRadius: BorderRadius.circular(5),
-                          border: Border.all(color: _agreed ? C.ink : (_termsErr != null ? C.red : const Color(0xFFCFCDC7)), width: 1.5),
+                          color: _agreed ? C.brand : C.paper,
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(color: _agreed ? C.brand : (_termsErr != null ? C.red : const Color(0xFFCFCDC7)), width: 1.5),
                         ),
-                        child: _agreed ? const Icon(Icons.check, size: 14, color: Colors.white) : null,
+                        child: _agreed ? const Icon(Icons.check, size: 16, color: Colors.white) : null,
                       ),
                       Expanded(
                         child: Text.rich(
@@ -336,7 +338,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 ),
                 if (_termsErr != null) ...[
                   const SizedBox(height: 6),
-                  Padding(padding: const EdgeInsets.only(left: 31), child: Text(_termsErr!, style: T.sans(13, c: C.red))),
+                  Padding(padding: const EdgeInsets.only(left: 34), child: Text(_termsErr!, style: T.sans(12.5, w: FontWeight.w600, c: C.red))),
                 ],
                 const SizedBox(height: 24),
                 AuthButton('Create account', busy: _busy, onTap: _submit),
@@ -350,7 +352,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   }
 }
 
-/// A labelled text field: soft grey box, ink outline while typing, red outline and message on an error.
+/// A labelled text field: white rounded box, green outline while typing, red outline and message on an error.
 class AuthField extends StatefulWidget {
   const AuthField({
     super.key,
@@ -392,11 +394,11 @@ class _AuthFieldState extends State<AuthField> {
   Widget build(BuildContext context) {
     final bad = widget.error != null;
     OutlineInputBorder border(Color c, double w) =>
-        OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c, width: w));
+        OutlineInputBorder(borderRadius: BorderRadius.circular(R.sm), borderSide: BorderSide(color: c, width: w));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.label, style: T.sans(13.5, w: FontWeight.w600, c: bad ? C.red : C.tabText)),
+        Text(widget.label, style: T.sans(13, w: FontWeight.w700)),
         const SizedBox(height: 7),
         TextField(
           controller: widget.controller,
@@ -410,27 +412,31 @@ class _AuthFieldState extends State<AuthField> {
           textInputAction: widget.action,
           onSubmitted: widget.onSubmitted,
           onChanged: widget.onChanged,
-          cursorColor: C.ink,
-          style: T.sans(15.5),
+          cursorColor: C.brand,
+          style: T.sans(15),
           decoration: InputDecoration(
             isDense: true,
             filled: true,
-            fillColor: bad ? Colors.white : const Color(0xFFF4F3EF),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            enabledBorder: border(bad ? C.red : const Color(0xFFE7E5DF), bad ? 1.5 : 1),
-            focusedBorder: border(bad ? C.red : C.ink, 1.5),
+            fillColor: bad ? const Color(0xFFFFFBFA) : C.paper,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            enabledBorder: border(bad ? C.red : C.line, bad ? 2 : 1),
+            focusedBorder: border(bad ? C.red : C.brand, 2),
             suffixIcon: widget.password
                 ? IconButton(
                     onPressed: () => setState(() => _hidden = !_hidden),
                     tooltip: _hidden ? 'Show password' : 'Hide password',
-                    icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20, color: const Color(0xFF8A867F)),
+                    icon: Icon(_hidden ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 20, color: C.faint),
                   )
                 : null,
           ),
         ),
         if (bad && widget.error!.isNotEmpty) ...[
           const SizedBox(height: 6),
-          Text(widget.error!, style: T.sans(13, c: C.red, h: 1.35)),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.info_rounded, size: 15, color: C.red)),
+            const SizedBox(width: 4),
+            Expanded(child: Text(widget.error!, style: T.sans(12.5, w: FontWeight.w600, c: C.red, h: 1.35))),
+          ]),
         ],
       ],
     );
@@ -458,18 +464,18 @@ class PasswordStrength extends StatelessWidget {
       for (var i = 0; i < 3; i++)
         Expanded(
           child: Container(
-            height: 3,
+            height: 5,
             margin: EdgeInsets.only(right: i < 2 ? 4 : 0),
-            decoration: BoxDecoration(color: i < s ? color : C.line, borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(color: i < s ? color : C.surface, borderRadius: BorderRadius.circular(999)),
           ),
         ),
       const SizedBox(width: 10),
-      Text(label, style: T.sans(12.5, w: FontWeight.w600, c: color)),
+      Text(label, style: T.sans(12, w: FontWeight.w700, c: color)),
     ]);
   }
 }
 
-/// The black button; a small spinner while the request runs.
+/// The green pill button; a small spinner while the request runs.
 class AuthButton extends StatelessWidget {
   const AuthButton(this.label, {super.key, this.onTap, this.busy = false});
   final String label;
@@ -480,17 +486,17 @@ class AuthButton extends StatelessWidget {
   Widget build(BuildContext context) => Tap(
         onTap: busy ? null : onTap,
         child: Container(
-          height: 52,
+          height: 54,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(10)),
+          decoration: BoxDecoration(color: C.brand, borderRadius: BorderRadius.circular(999)),
           child: busy
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-              : Fit(Text(label, maxLines: 1, style: T.sans(16, w: FontWeight.w600, c: Colors.white)), alignment: Alignment.center),
+              : Fit(Text(label, maxLines: 1, style: T.sans(16, w: FontWeight.w700, c: Colors.white)), alignment: Alignment.center),
         ),
       );
 }
 
-/// A soft red box with what went wrong.
+/// A soft coral box with what went wrong.
 class AuthBanner extends StatelessWidget {
   const AuthBanner(this.text, {super.key});
   final String text;
@@ -499,11 +505,11 @@ class AuthBanner extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(color: C.redTint, borderRadius: BorderRadius.circular(10)),
+        decoration: BoxDecoration(color: C.redTint, borderRadius: BorderRadius.circular(R.sm)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.error_outline, size: 19, color: C.red)),
+          const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.error_rounded, size: 19, color: C.red)),
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: T.sans(14, c: const Color(0xFF7A2E20), h: 1.4))),
+          Expanded(child: Text(text, style: T.sans(13.5, w: FontWeight.w600, c: C.redInk, h: 1.4))),
         ]),
       );
 }
@@ -547,11 +553,7 @@ class _InlineLink extends StatelessWidget {
           padding: EdgeInsets.symmetric(vertical: pad),
           child: Text(
             text,
-            style: T.sans(size, w: FontWeight.w600).copyWith(
-              decoration: TextDecoration.underline,
-              decorationColor: C.burgundy,
-              decorationThickness: 1.6,
-            ),
+            style: T.sans(size, w: FontWeight.w700, c: C.brand),
           ),
         ),
       );

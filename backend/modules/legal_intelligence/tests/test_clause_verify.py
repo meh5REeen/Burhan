@@ -89,6 +89,22 @@ def test_whitespace_and_curly_quotes_still_match_and_letters_and_digits_do_not()
     assert all(item.verdict == "needs_review" and item.quote_verified is False for item in changed)
 
 
+def test_a_quote_without_amendment_marks_still_matches_the_printed_text():
+    printed = "No adult worker shall work for more than \u27e62\u27e7[forty- eight] hours in any week \u27e63\u27e7[*] in a factory."
+    block = _block(text=printed)
+    for quote in ("more than forty- eight hours in any week", "more than [forty- eight] hours in any week"):
+        findings, overall, _ = verify(_raw([_finding(quote)]), [block], [], False)
+        assert findings[0].quote_verified and findings[0].verdict == "conflicts" and overall == "conflicts"
+    findings, _, _ = verify(_raw([_finding("more than forty hours in any week")]), [block], [], False)
+    assert not findings[0].quote_verified and findings[0].verdict == "needs_review"      # other words still fail
+
+
+def test_a_quote_cannot_match_across_a_gap_marker():
+    block = _block(text="No adult shall work\n[... part(s) 2-3 not shown ...]\nmore than nine hours.")
+    findings, _, _ = verify(_raw([_finding("No adult shall work more than nine hours.")]), [block], [], False)
+    assert findings == [] or not findings[0].quote_verified
+
+
 def test_compliant_on_partial_text_is_downgraded_and_a_conflict_is_kept():
     text = "No adult shall work more than nine hours."
     block = _block(text=text, partial=True)

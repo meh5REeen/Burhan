@@ -69,8 +69,7 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--readers", nargs="+", default=[
-        "tess_urd_naw", "tess_urd", "tess_urd_naw+eng", "qaari",
-        "route_qaari_tesseng", "route_urdnaw_tesseng"])
+        "tess_urd_naw", "tess_urd", "tess_urd_naw+eng"])
     ap.add_argument("--tess-height", type=float, default=30.0, help="target letter-body height for Tesseract")
     ap.add_argument("--show", action="store_true")
     args = ap.parse_args()
@@ -81,18 +80,6 @@ def main() -> int:
         lay = analyze_page(Image.open(c["png"]))
         layouts[c["id"]] = lay
         print(f"{c['id']}: {len(lay.lines)} segments in {lay.diagnostics['rows']} rows")
-
-    need_gpu = any(r in args.readers for r in ("qaari", "route_qaari_tesseng", "route_urdnaw_tesseng"))
-    engine = None
-    if need_gpu:
-        from ..services.ocr_pipeline import DocumentOCRPipeline
-        engine = DocumentOCRPipeline().qaari
-
-    # Script routing (shared by the route_* readers)
-    is_urdu: dict[str, list[bool]] = {}
-    if engine is not None:
-        for c in cases:
-            is_urdu[c["id"]] = engine.detect_urdu_script([ln.image for ln in layouts[c["id"]].lines])
 
     results, dump = [], {}
     for reader in args.readers:
@@ -105,21 +92,6 @@ def main() -> int:
                 [prep_for_tesseract(im, th, args.tess_height) for im in ims], lang)
             if reader.startswith("tess_"):
                 texts = tess(crops, reader[len("tess_"):])
-            elif reader == "qaari":
-                texts = engine.ocr_images(crops, language_hint="mixed")
-            elif reader in ("route_qaari_tesseng", "route_urdnaw_tesseng"):
-                flags = is_urdu[c["id"]]
-                u_idx = [k for k, f in enumerate(flags) if f]
-                e_idx = [k for k, f in enumerate(flags) if not f]
-                texts = [""] * len(crops)
-                if reader == "route_qaari_tesseng":
-                    u_txt = engine.ocr_images([crops[k] for k in u_idx], language_hint="mixed")
-                else:
-                    u_txt = tess([crops[k] for k in u_idx], "urd_naw")
-                for k, t in zip(u_idx, u_txt):
-                    texts[k] = t
-                for k, t in zip(e_idx, tess([crops[k] for k in e_idx], "eng")):
-                    texts[k] = t
             else:
                 raise SystemExit(f"unknown reader {reader}")
             secs = time.time() - t0

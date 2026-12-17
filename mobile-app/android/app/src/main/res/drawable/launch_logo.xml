@@ -1,22 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The BURHAN folder exactly as FolderLogo(width: 64) draws it on the splash screen (64 x 51.2 dp). -->
+<!-- The BURHAN logo exactly as FolderLogo(width: 64) draws it on the splash screen (64 x 64 dp):
+     a green rounded square with a white folder and a tick. Drawn on a 48 x 48 grid. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="64dp"
-    android:height="51.2dp"
-    android:viewportWidth="64"
-    android:viewportHeight="51.2">
-    <!-- tab: x 5.12..30.72, y 0..15.36, radius 6 (bottom corners are hidden by the body) -->
+    android:height="64dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
     <path
-        android:fillColor="#6D2132"
-        android:pathData="M11.12,0 H24.72 A6,6 0 0 1 30.72,6 V9.36 A6,6 0 0 1 24.72,15.36 H11.12 A6,6 0 0 1 5.12,9.36 V6 A6,6 0 0 1 11.12,0 Z" />
-    <!-- body: x 0..64, y 7.168..51.2, radius 7 -->
+        android:fillColor="#14524A"
+        android:pathData="M15,0 H33 A15,15 0 0 1 48,15 V33 A15,15 0 0 1 33,48 H15 A15,15 0 0 1 0,33 V15 A15,15 0 0 1 15,0 Z" />
     <path
-        android:fillColor="#6D2132"
-        android:pathData="M7,7.168 H57 A7,7 0 0 1 64,14.168 V44.2 A7,7 0 0 1 57,51.2 H7 A7,7 0 0 1 0,44.2 V14.168 A7,7 0 0 1 7,7.168 Z" />
-    <!-- two white lines, 2.4 wide with round ends -->
+        android:fillColor="#FFFFFF"
+        android:pathData="M14,15.5 A3,3 0 0 1 17,12.5 H24.5 L27.5,15.5 H31 A3,3 0 0 1 34,18.5 V32 A3,3 0 0 1 31,35 H17 A3,3 0 0 1 14,32 Z" />
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.4"
+        android:strokeColor="#14524A"
+        android:strokeWidth="2.6"
         android:strokeLineCap="round"
-        android:pathData="M16.64,28.672 H47.36 M16.64,37.888 H37.12" />
+        android:strokeLineJoin="round"
+        android:pathData="M19,23.5 L22.2,26.7 L29,20" />
 </vector>

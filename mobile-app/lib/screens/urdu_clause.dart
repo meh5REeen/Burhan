@@ -51,7 +51,7 @@ class _UrduClauseScreenState extends State<UrduClauseScreen> {
     Clipboard.setData(ClipboardData(text: 'Clause ${c.number}: ${c.title}\n$text'));
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Copied', style: T.sans(14, c: Colors.white)), backgroundColor: C.ink));
+      ..showSnackBar(SnackBar(content: Text('Copied', style: T.sans(14, c: Colors.white)), backgroundColor: C.ink, behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(R.sm))));
   }
 
   void _stop() {
@@ -75,9 +75,9 @@ class _UrduClauseScreenState extends State<UrduClauseScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            TopBar(title: 'Clause ${c.number}', trailing: [TopIcon(Icons.share_outlined, onTap: _copy)]),
+            TopBar(title: 'Clause ${c.number}', trailing: [TopIcon(Icons.share_rounded, onTap: _copy)]),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
               child: SegBar(
                 items: const ['English', 'اردو'],
                 index: _lang,
@@ -89,62 +89,58 @@ class _UrduClauseScreenState extends State<UrduClauseScreen> {
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Padding(padding: const EdgeInsets.only(left: 14), child: const Tag('ORIGINAL · ENGLISH')),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: C.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.black.withOpacity(0.05)),
+                    AppCard(
+                      color: C.surface,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Original · English', style: T.label()),
+                          const SizedBox(height: 8),
+                          ClauseText(c.original),
+                        ],
                       ),
-                      child: ClauseText(c.original),
                     ),
-                    const SizedBox(height: 34),
+                    const SizedBox(height: 10),
                     if (urdu && c.urdu != null) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      AppCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text('آسان الفاظ میں', style: T.urdu(30, w: FontWeight.w700, h: 1.7), textDirection: TextDirection.rtl),
-                            const SizedBox(height: 6),
-                            Text(c.urdu!, style: T.urdu(20, h: 2.15), textDirection: TextDirection.rtl, textAlign: TextAlign.right),
-                            const SizedBox(height: 18),
-                            if (c.source != null)
+                            Text('آسان الفاظ میں', style: T.urdu(24, w: FontWeight.w700, h: 1.8), textDirection: TextDirection.rtl),
+                            Text(c.urdu!, style: T.urdu(19, h: 2.1), textDirection: TextDirection.rtl, textAlign: TextAlign.right),
+                            if (c.source != null) ...[
+                              const SizedBox(height: 10),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
-                                  Flexible(child: Text(c.source!, textAlign: TextAlign.right, style: T.sans(14.5, w: FontWeight.w600, c: C.green))),
-                                  const SizedBox(width: 6),
-                                  Text(':حوالہ', style: T.urdu(15, c: C.green, h: 1.6), textDirection: TextDirection.rtl),
-                                  const SizedBox(width: 8),
-                                  const Icon(Icons.check_circle_outline, size: 20, color: C.green),
+                                  Flexible(
+                                    child: StatusChip(c.source!, icon: Icons.verified_rounded, color: C.safe, bg: C.greenTint),
+                                  ),
                                 ],
                               ),
+                            ],
                           ],
                         ),
                       ),
                     ] else ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      AppCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('In plain words', style: T.head(30)),
-                            const SizedBox(height: 12),
-                            Text(c.meaning ?? c.summary, style: T.sans(19, h: 1.4)),
-                            const SizedBox(height: 18),
-                            if (c.source != null)
-                              Row(children: [
-                                const Icon(Icons.check_circle_outline, size: 20, color: C.green),
-                                const SizedBox(width: 8),
-                                Expanded(child: Text('Source: ${c.source!}', style: T.sans(14.5, w: FontWeight.w600, c: C.green))),
-                              ]),
+                            Text('In plain words', style: T.sans(20, w: FontWeight.w700, ls: -0.3)),
+                            const SizedBox(height: 8),
+                            Text(c.meaning ?? c.summary, style: T.sans(15, h: 1.5)),
+                            if (c.source != null) ...[
+                              const SizedBox(height: 12),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: StatusChip('Source: ${c.source!}', icon: Icons.verified_rounded, color: C.safe, bg: C.greenTint),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -154,26 +150,26 @@ class _UrduClauseScreenState extends State<UrduClauseScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: Container(
-                height: 76,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(16)),
+                height: 72,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(R.lg)),
                 child: Row(
                   children: [
                     Tap(
                       onTap: _toggle,
                       child: Container(
-                        width: 54,
-                        height: 54,
-                        decoration: const BoxDecoration(color: C.ink, shape: BoxShape.circle),
-                        child: Icon(_playing ? Icons.pause : Icons.play_arrow, color: Colors.white, size: 30),
+                        width: 48,
+                        height: 48,
+                        decoration: const BoxDecoration(color: C.brand, shape: BoxShape.circle),
+                        child: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 28),
                       ),
                     ),
                     const SizedBox(width: 14),
                     Expanded(child: Wave(progress: c.audioSeconds == 0 ? 0 : _elapsed / c.audioSeconds, height: 36)),
                     const SizedBox(width: 16),
-                    Text('$mm:$ss', style: T.sans(16, w: FontWeight.w700)),
+                    Text('$mm:$ss', style: T.sans(13, w: FontWeight.w700)),
                   ],
                 ),
               ),

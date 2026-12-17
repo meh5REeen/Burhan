@@ -42,7 +42,7 @@ app.add_middleware(CORSMiddleware, allow_origins=_origins or ["*"], allow_method
 
 # The OCR module's own routes (/api/v1/documents/extract, /health) are mounted first so the document
 # routes below never shadow them. /extract needs a login: it is heavy, runs one document at a time and
-# can spend the server's Gemini key. The OCR status check stays open.
+# can use a lot of CPU or GPU. The OCR status check stays open.
 from backend.modules.document_intelligence.router import health_router as ocr_health_router  # noqa: E402
 from backend.modules.document_intelligence.router import router as ocr_router  # noqa: E402
 from backend.api.dependencies import current_user  # noqa: E402

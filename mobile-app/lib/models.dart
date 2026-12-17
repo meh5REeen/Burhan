@@ -203,6 +203,23 @@ class Analysis {
 
   int get flagged => findings.length;
 
+  int _count(Risk r) => clauses.where((c) => c.risk == r).length;
+
+  /// Clauses a person should look at before signing: high and medium risk.
+  int get attention => _count(Risk.high) + _count(Risk.medium);
+
+  /// 0 to 100: how safe the document looks to sign. The server does not send a score, so this is worked out
+  /// here from the clause risks: every high-risk clause costs 18 points, medium 7, low 2.
+  int get healthScore => (100 - 18 * _count(Risk.high) - 7 * _count(Risk.medium) - 2 * _count(Risk.low)).clamp(0, 100).toInt();
+
+  /// "Good", "Fair" or "Risky", with the colour to draw it in.
+  (String, Color) get healthBand {
+    final s = healthScore;
+    if (s >= 80) return ('Good', C.safe);
+    if (s >= 60) return ('Fair', C.amber);
+    return ('Risky', C.red);
+  }
+
   List<Risk> get strip {
     final order = [...clauses]..sort((a, b) => a.risk.index.compareTo(b.risk.index));
     return order.map((c) => c.risk).toList();

@@ -43,11 +43,6 @@ class Settings(BaseSettings):
     UPLOAD_DIR: Path = Field(default=None)
     RESULTS_DIR: Path = Field(default=None)
     
-    # --- OCR Models ---
-    QAARI_MODEL_ID: str = "oddadmix/Qaari-0.1-Urdu-OCR-VL-2B-Instruct"
-    QAARI_TORCH_DTYPE: str = "bfloat16"  # bfloat16 for GPU, float32 for CPU
-    QAARI_MAX_NEW_TOKENS: int = 2048
-
     # --- NER Models ---
     URDU_NER_MODEL_ID: str = "mirfan899/urdu-bert-ner"
     SPACY_MODEL: str = "en_core_web_sm"
@@ -95,10 +90,6 @@ class Settings(BaseSettings):
         # Create directories
         self.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
         self.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-
-        # Adjust dtype for CPU
-        if self.DEVICE == "cpu":
-            self.QAARI_TORCH_DTYPE = "float32"
 
 
 # Singleton settings instance

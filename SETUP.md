@@ -12,6 +12,7 @@ Everything below runs in **PowerShell**, from the repository root (called `<repo
 | **Docker Desktop** | latest, WSL 2 backend | PostgreSQL + pgvector, and the API container | `docker version` (must not show an error) |
 | Tesseract OCR | 5.x, UB Mannheim Windows build, English language ticked | OCR when the API runs **without** Docker only (Docker already contains it) | `tesseract --version` |
 | **Flutter SDK** | stable, 3.22+ (Dart 3.3+) | building and running the mobile app | `flutter doctor` |
+| Java (JDK) | 17 or newer (the one bundled with Android Studio is fine) | building the Android APK | `flutter doctor` |
 | **Android Studio** | latest | Android SDK and emulator (or use a phone with USB debugging) | Android Studio opens |
 | VS Code | optional | editing | - |
 
@@ -77,13 +78,12 @@ uvicorn backend.main:app --host 0.0.0.0 --port 8000
 
 ## 5. Run the mobile app
 
+The Android project is already in the repository, with the permissions set (internet, camera, microphone, and plain HTTP for development). Do **not** run `flutter create`. Just fetch the packages. The app is built and tested for Android; iOS is not set up yet (see `mobile-app\README.md`):
+
 ```powershell
 cd <repo-root>\mobile-app
-flutter create --platforms=android,ios --project-name burhan .
 flutter pub get
 ```
-
-Then apply the permissions and settings listed in `mobile-app\README.md` (section "Platform setup"). For plain HTTP to your computer during development, add `android:usesCleartextTraffic="true"` to the `<application>` tag in `android\app\src\main\AndroidManifest.xml`.
 
 Start an Android emulator from Android Studio (Device Manager), then:
 
@@ -92,16 +92,33 @@ flutter devices
 flutter run --dart-define=BURHAN_API_URL=http://10.0.2.2:8000
 ```
 
-`10.0.2.2` is how the Android emulator reaches your computer's port 8000.
+`10.0.2.2` is how the Android emulator reaches your computer's port 8000. If you leave out `--dart-define`, the app uses the address written in `lib\data\api_repository.dart`, which is probably not yours.
 
 **On a real Android phone** (same Wi-Fi as the laptop):
-1. Find your laptop's address: `ipconfig` → "IPv4 Address" (for example 192.168.1.20).
+1. Find your laptop's address: `ipconfig` -> "IPv4 Address" (for example 192.168.1.20).
 2. Allow port 8000 through Windows Firewall (the first time, Windows asks; or add an inbound rule for TCP 8000).
 3. Turn on Developer options and USB debugging on the phone, connect it, then:
 
 ```powershell
 flutter run --dart-define=BURHAN_API_URL=http://192.168.1.20:8000
 ```
+
+**Phone on a different network (demo from anywhere).** Use a free Cloudflare quick tunnel so the phone reaches your laptop over the internet:
+
+```powershell
+cloudflared tunnel --url http://localhost:8000
+```
+
+It prints an address like `https://something.trycloudflare.com`. That address changes every time `cloudflared` restarts, so rebuild the app with the new one. Keep Docker and the `cloudflared` window running while you use the app.
+
+**Build an installable APK:**
+
+```powershell
+cd <repo-root>\mobile-app
+flutter build apk --dart-define=BURHAN_API_URL=https://something.trycloudflare.com
+```
+
+The file is `mobile-app\build\app\outputs\flutter-apk\app-release.apk`. Copy it to the phone and install it. Note the `=` after `BURHAN_API_URL`.
 
 Check the app with `flutter analyze` and `flutter test` before running.
 
@@ -111,17 +128,21 @@ Check the app with `flutter analyze` and `flutter test` before running.
 cd <repo-root>
 .\.venv\Scripts\Activate.ps1
 python -m pytest tests -q
+python -m pytest backend/modules/legal_intelligence/tests
+python -m pytest backend/modules/nlp/tests
 ```
 
-The backend tests do not need the database or the models. The pipeline test (`tests/integration/test_pipeline_end_to_end.py`) needs Docker, the models and a sample document, and is skipped with a message when they are missing.
+Most backend tests do not need the database or the models. The pipeline test (`tests/integration/test_pipeline_end_to_end.py`) needs Docker, the models and a sample document, and is skipped with a message when they are missing.
 
 ## 7. Try the whole flow
 
-1. Open the app, finish onboarding.
-2. Tap **Photos** or **File**, pick a page or a PDF, choose the document type, tap **Analyze**.
-3. The analysis screen shows progress. When done, you see clauses, risk levels and findings.
-4. Open a clause, read the plain text, ask a question in **Ask**, try the **Quiz**.
-5. Kill and reopen the app during an analysis: it resumes.
+1. Open the app and go through the welcome screens.
+2. **Sign up** (name, email, password) or **Log in**. Documents belong to your account.
+3. On Home, tap **Scan a document**, or use **Upload a file** / **Choose photos**. Check the pages, then choose the document type and tap **Analyze document**.
+4. The analysis screen shows progress. When it finishes you see the health score, the findings, and the tabs **Overview**, **Clauses**, **Risks** and **Original**.
+5. Open a clause to read the plain-language meaning (with an Urdu version for high-risk clauses). Use **Ask** for questions by typing or by voice, and try the **Quiz**.
+6. Long-press a document in the list to open, ask about, rename or delete it.
+7. Close and reopen the app during an analysis: it resumes.
 
 ## 8. Troubleshooting
 
@@ -129,7 +150,9 @@ The backend tests do not need the database or the models. The pipeline test (`te
 |---|---|
 | `docker version` shows a pipe error | Start Docker Desktop and wait for "Engine running". |
 | App says "Cannot reach the BURHAN server" | The API is not running (`docker compose ps`), or the address in `--dart-define` is wrong (emulator: `10.0.2.2`; phone: your laptop's IP). |
-| Android blocks the HTTP call | Add `usesCleartextTraffic="true"` (section 5). |
+| Android blocks the HTTP call | Cleartext HTTP is already allowed in `AndroidManifest.xml`. Check the address, or use an `https://` tunnel address. |
+| App stops working after a while on a tunnel | The `trycloudflare.com` address changed. Restart `cloudflared`, then rebuild the APK with the new address. |
+| `flutter build apk` says "Improperly formatted define flag" | Write `--dart-define=BURHAN_API_URL=https://...` with the `=` after the name. |
 | `Tesseract not found` (native run) | Install Tesseract, or set `TESSERACT_CMD` to its `tesseract.exe` path. |
 | Analysis fails: "No text could be read" | Use a clearer photo, or a text PDF. |
 | Analysis fails at `nlp` with a Git LFS message | The model files are not real: run `git lfs pull` in the repository root. |

@@ -5,7 +5,7 @@ import '../services/importer.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import '../widgets/folder_stack.dart';
+import '../widgets/doc_row.dart';
 import 'doc_actions.dart';
 
 class DocumentsScreen extends StatefulWidget {
@@ -42,43 +42,61 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
     if (s.docs.isEmpty) return _empty(context, s);
 
+    // Under "Newest first" and "Oldest first" the list is split into This week and Earlier.
+    final grouped = _sort != 2;
+    final weekAgo = DateTime.now().subtract(const Duration(days: 7));
+    final recent = grouped ? list.where((d) => d.date.isAfter(weekAgo)).toList() : <LegalDoc>[];
+    final older = grouped ? list.where((d) => !d.date.isAfter(weekAgo)).toList() : list;
+
+    Widget row(LegalDoc d) => DocRow(d, showDate: true, onTap: () => openDoc(context, d), onLongPress: () => showDocActions(context, d));
+    Widget heading(String t) => Padding(padding: const EdgeInsets.fromLTRB(4, 8, 0, 10), child: Text(t, style: T.label()));
+
     return SafeArea(
       bottom: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 14, 16, 0),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Flexible(child: Fit(Text('Documents', maxLines: 1, style: T.head(34)))),
-                Tap(onTap: () => _addSheet(context), child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.add, size: 32))),
+                Flexible(child: Fit(Text('Documents', maxLines: 1, style: T.head(28)))),
+                Tap(
+                  onTap: () => _addSheet(context),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(color: C.brand, shape: BoxShape.circle),
+                    child: const Icon(Icons.add_rounded, size: 24, color: Colors.white),
+                  ),
+                ),
               ],
             ),
           ),
           const SizedBox(height: 14),
           Padding(
-            padding: const EdgeInsets.only(left: 24, right: 12),
+            padding: const EdgeInsets.only(left: 20, right: 12),
             child: Row(
               children: [
                 Expanded(
                   child: Container(
-                    height: 52,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(12)),
+                    height: 50,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(999)),
                     child: Row(children: [
-                      const Icon(Icons.search, size: 24, color: C.muted),
-                      const SizedBox(width: 12),
+                      const Icon(Icons.search_rounded, size: 22, color: C.faint),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: TextField(
                           onChanged: (v) => setState(() => _query = v),
-                          style: T.sans(17),
+                          cursorColor: C.brand,
+                          style: T.sans(15),
                           decoration: InputDecoration(
                             border: InputBorder.none,
                             isCollapsed: true,
                             hintText: 'Search documents',
-                            hintStyle: T.sans(17, c: C.muted),
+                            hintStyle: T.sans(15, c: C.faint),
                           ),
                         ),
                       ),
@@ -86,8 +104,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   ),
                 ),
                 PopupMenuButton<int>(
-                  color: Colors.white,
-                  icon: const Icon(Icons.keyboard_arrow_down, size: 28),
+                  color: C.paper,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(R.md)),
+                  icon: const Icon(Icons.swap_vert_rounded, size: 24, color: C.muted),
                   onSelected: (v) => setState(() => _sort = v),
                   itemBuilder: (_) => [
                     for (final e in const ['Newest first', 'Oldest first', 'A to Z'].asMap().entries)
@@ -98,16 +117,16 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           // Wraps onto a second line on narrow phones so every filter is fully visible.
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 _chip('All', count: s.docs.length),
-                _chip('Attention', bars: true),
+                _chip('Attention', dot: C.red),
                 _chip('Employment'),
                 _chip('Agreements'),
               ],
@@ -116,16 +135,21 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           const SizedBox(height: 8),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               child: list.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.only(top: 60),
                       child: Center(child: Text('No documents match.', style: T.sans(16, c: C.muted))),
                     )
-                  : FolderStack(
-                      docs: list,
-                      onTap: (d) => openDoc(context, d),
-                      onLongPress: (d) => showDocActions(context, d),
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (recent.isNotEmpty) ...[heading('This week'), for (final d in recent) row(d)],
+                        if (older.isNotEmpty) ...[
+                          if (grouped) heading('Earlier'),
+                          for (final d in older) row(d),
+                        ],
+                      ],
                     ),
             ),
           ),
@@ -134,19 +158,19 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     );
   }
 
-  Widget _chip(String label, {int? count, bool bars = false}) {
+  Widget _chip(String label, {int? count, Color? dot}) {
     final on = _filter == label;
     return Tap(
       onTap: () => setState(() => _filter = label),
       child: Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: on ? C.ink : C.surface, borderRadius: BorderRadius.circular(11)),
+        decoration: BoxDecoration(color: on ? C.ink : C.paper, borderRadius: BorderRadius.circular(999)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (bars) ...[const RiskBars(Risk.high, scale: 0.8), const SizedBox(width: 8)],
-          Text(label, maxLines: 1, style: T.sans(15.5, w: on ? FontWeight.w700 : FontWeight.w500, c: on ? Colors.white : C.ink)),
-          if (count != null) Text(' $count', style: T.sans(15.5, c: on ? Colors.white70 : C.muted)),
+          if (dot != null) ...[Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)), const SizedBox(width: 7)],
+          Text(label, maxLines: 1, style: T.sans(13.5, w: FontWeight.w600, c: on ? Colors.white : C.ink)),
+          if (count != null) Text(' $count', style: T.sans(13.5, c: on ? Colors.white60 : C.faint)),
         ]),
       ),
     );
@@ -155,83 +179,77 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Widget _empty(BuildContext context, AppState s) => SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Documents', style: T.head(34)),
-              const SizedBox(height: 70),
-              Padding(
-                padding: const EdgeInsets.only(left: 18),
-                child: DashedBox(radius: 6, width: 90, height: 24),
-              ),
-              DashedBox(
-                radius: 16,
-                minHeight: 213,
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+              Text('Documents', style: T.head(28)),
+              const SizedBox(height: 36),
+              AppCard(
+                padding: const EdgeInsets.fromLTRB(22, 28, 22, 22),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Nothing filed yet', style: T.head(29)),
-                    const SizedBox(height: 14),
+                    const IconTile(Icons.folder_open_rounded, size: 64, iconSize: 30),
+                    const SizedBox(height: 16),
+                    Text('Nothing here yet', textAlign: TextAlign.center, style: T.sans(20, w: FontWeight.w700, ls: -0.3)),
+                    const SizedBox(height: 6),
                     Text(
-                      'Add a letter or agreement you’ve been asked to sign. It will be kept here, read and explained.',
-                      style: T.sans(17, c: C.muted, h: 1.4),
+                      'Add a letter or agreement you’ve been asked to sign. BURHAN will read it and explain it.',
+                      textAlign: TextAlign.center,
+                      style: T.sans(15, c: C.muted, h: 1.45),
                     ),
+                    const SizedBox(height: 20),
+                    BigButton('Scan a document', icon: Icons.document_scanner_rounded, onTap: () => openScanner(context)),
+                    const SizedBox(height: 14),
+                    Wrap(alignment: WrapAlignment.center, spacing: 18, runSpacing: 6, children: [
+                      ULink('Upload a file', onTap: () => pickFile(context)),
+                      ULink('Choose photos', onTap: () => pickPhotos(context)),
+                    ]),
                   ],
                 ),
               ),
-              const SizedBox(height: 28),
-              Row(children: [
-                Expanded(flex: 8, child: _emptyAction(Icons.crop_free, 'Scan', true, () => openScanner(context), scan: true)),
-                const SizedBox(width: 10),
-                Expanded(flex: 5, child: _emptyAction(Icons.file_upload_outlined, 'File', false, () => pickFile(context))),
-                const SizedBox(width: 10),
-                Expanded(flex: 5, child: _emptyAction(Icons.image_outlined, 'Photos', false, () => pickPhotos(context))),
-              ]),
-              const SizedBox(height: 28),
             ],
           ),
         ),
       );
 
-  Widget _emptyAction(IconData icon, String label, bool primary, VoidCallback onTap, {bool scan = false}) => Tap(
-        onTap: onTap,
-        child: actionTile(icon, label, primary, scan: scan),
-      );
-
   void _addSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
-          child: Row(children: [
-            Expanded(
-                flex: 8,
-                child: _emptyAction(Icons.crop_free, 'Scan', true, () {
-                  Navigator.pop(ctx);
-                  openScanner(context);
-                }, scan: true)),
-            const SizedBox(width: 10),
-            Expanded(
-                flex: 5,
-                child: _emptyAction(Icons.file_upload_outlined, 'File', false, () {
-                  Navigator.pop(ctx);
-                  pickFile(context);
-                })),
-            const SizedBox(width: 10),
-            Expanded(
-                flex: 5,
-                child: _emptyAction(Icons.image_outlined, 'Photos', false, () {
-                  Navigator.pop(ctx);
-                  pickPhotos(context);
-                })),
-          ]),
-        ),
+    Widget option(BuildContext ctx, IconData icon, String title, String sub, VoidCallback go, {bool primary = false}) => Tap(
+          onTap: () {
+            Navigator.pop(ctx);
+            go();
+          },
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: primary ? C.brand : C.paper, borderRadius: BorderRadius.circular(R.lg)),
+            child: Row(children: [
+              Icon(icon, size: 24, color: primary ? Colors.white : C.ink),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: T.sans(15, w: FontWeight.w700, c: primary ? Colors.white : C.ink)),
+                  Text(sub, style: T.sans(13, c: primary ? Colors.white.withOpacity(0.75) : C.muted)),
+                ]),
+              ),
+              Icon(Icons.chevron_right_rounded, color: primary ? Colors.white : C.faint),
+            ]),
+          ),
+        );
+
+    showAppSheet<void>(
+      context,
+      builder: (ctx) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Add a document', style: T.sans(20, w: FontWeight.w700, ls: -0.3)),
+          const SizedBox(height: 2),
+          Text('You’ll check the pages before anything is analysed.', style: T.sans(13, c: C.muted)),
+          const SizedBox(height: 16),
+          option(ctx, Icons.document_scanner_rounded, 'Scan with camera', 'Best for paper', () => openScanner(context), primary: true),
+          option(ctx, Icons.upload_file_rounded, 'Upload a file', 'PDF or Word, up to 25 MB', () => pickFile(context)),
+          option(ctx, Icons.image_rounded, 'Choose photos', 'Pick pages in order', () => pickPhotos(context)),
+        ],
       ),
     );
   }

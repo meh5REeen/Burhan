@@ -5,16 +5,15 @@ Mobile app for BURHAN: scan or upload a legal document, see risks and plain-lang
 ## Run
 
 ```
-flutter create --platforms=android,ios --project-name burhan .
 flutter pub get
-flutter run
+flutter run --dart-define=BURHAN_API_URL=http://10.0.2.2:8000
 ```
 
-`flutter create .` only adds the missing `android/` and `ios/` folders. It keeps `lib/` and `pubspec.yaml`.
+The Android project is already in the repository. Do not run `flutter create`.
 
-## Platform setup (after `flutter create`)
+## Platform setup
 
-**Android** `android/app/src/main/AndroidManifest.xml`, inside `<manifest>`:
+**Android** (already applied) `android/app/src/main/AndroidManifest.xml` already declares:
 
 ```xml
 <uses-permission android:name="android.permission.INTERNET"/>
@@ -26,9 +25,9 @@ flutter run
 </queries>
 ```
 
-Set `minSdk = 24` in `android/app/build.gradle(.kts)`.
+`minSdk` is 24.
 
-**iOS** `ios/Runner/Info.plist`:
+**iOS** (not set up yet; needed before building for iPhone) `ios/Runner/Info.plist`:
 
 ```xml
 <key>NSCameraUsageDescription</key><string>Scan your documents</string>
@@ -50,7 +49,7 @@ flutter run --dart-define=BURHAN_API_URL=http://10.0.2.2:8000
 flutter run --dart-define=BURHAN_API_URL=http://192.168.1.20:8000   # a real phone on the same Wi-Fi
 ```
 
-Each install gets an anonymous device id (`X-Device-Id`); the server only shows a device its own documents.
+Users sign up or log in; the app stores the bearer token and sends it as `Authorization: Bearer ...`, and the server only shows a user their own documents. Each install also sends an anonymous `X-Device-Id`, used as a session label and to attach pre-login documents to the account.
 
 Full setup and troubleshooting: `../SETUP.md`.
 

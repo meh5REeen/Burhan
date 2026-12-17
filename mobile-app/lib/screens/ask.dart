@@ -5,6 +5,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/doc_row.dart';
 import 'voice.dart';
 
 class AskScreen extends StatefulWidget {
@@ -88,39 +89,36 @@ class _AskScreenState extends State<AskScreen> {
     return SafeArea(
       bottom: false,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Ask', style: T.head(36)),
-                const SizedBox(width: 16),
-                if (doc != null) Flexible(child: _docPicker(s, doc)),
-              ],
-            ),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: Text('Ask', style: T.head(28)),
           ),
+          if (doc != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: _docPicker(s, doc),
+            ),
           Expanded(
             child: doc == null
                 ? Center(child: Text('Add a document to ask about it.', style: T.sans(16, c: C.muted)))
                 : ListView(
                     controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(24, 6, 24, 20),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
                     children: [
                       if (msgs.isEmpty) ...[
-                        Text('Ask about ${doc.title} in English or Urdu.', style: T.sans(17, c: C.muted, h: 1.35)),
-                        const SizedBox(height: 18),
-                        _suggestions(const ['Can they keep my whole deposit if I leave early?', 'What counts as a breach?', 'Explain the notice period'], doc),
+                        Padding(padding: const EdgeInsets.only(left: 4, bottom: 10), child: Text('Try asking', style: T.label())),
+                        _suggestionCards(const ['Can they keep my whole deposit if I leave early?', 'What counts as a breach?', 'Explain the notice period'], doc),
                       ],
                       for (var i = 0; i < msgs.length; i++) _msg(msgs[i], doc, i == msgs.length - 1),
                       if (_busy)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Row(children: [
-                            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: C.ink)),
+                            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: C.brand)),
                             const SizedBox(width: 10),
-                            Expanded(child: Text('Reading the letter…', style: T.sans(15, c: C.muted))),
+                            Expanded(child: Text('Reading the letter…', style: T.sans(14, c: C.muted))),
                           ]),
                         ),
                     ],
@@ -140,40 +138,63 @@ class _AskScreenState extends State<AskScreen> {
     return '${t.day} ${months[t.month - 1]}, $hh:$mm · ${d.pages} ${d.pages == 1 ? 'page' : 'pages'}';
   }
 
+  /// "Asking about  Employment Letter ⌄": the document the questions are about.
   Widget _docPicker(AppState s, LegalDoc doc) {
     final ready = s.readyDocs;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(padding: const EdgeInsets.only(left: 16), child: Tag('ABOUT', color: doc.kind.tint)),
-        PopupMenuButton<LegalDoc>(
-          color: Colors.white,
-          onSelected: s.setAskDoc,
-          itemBuilder: (_) => [
-            for (final d in ready)
-              PopupMenuItem(
-                value: d,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.sans(15, w: FontWeight.w600)),
-                  Text(_when(d), style: T.sans(12, c: C.muted)),
-                ]),
-              ),
-          ],
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
-            decoration: BoxDecoration(color: doc.kind.tint, borderRadius: BorderRadius.circular(10)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(child: Text(doc.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(16, w: FontWeight.w700))),
-              const SizedBox(width: 6),
-              const Icon(Icons.keyboard_arrow_down, size: 20),
+    return PopupMenuButton<LegalDoc>(
+      color: C.paper,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(R.md)),
+      onSelected: s.setAskDoc,
+      itemBuilder: (_) => [
+        for (final d in ready)
+          PopupMenuItem(
+            value: d,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.sans(15, w: FontWeight.w600)),
+              Text(_when(d), style: T.sans(12, c: C.muted)),
             ]),
           ),
-        ),
       ],
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(R.lg)),
+        child: Row(children: [
+          IconTile(docIcon(doc.kind), bg: doc.risk.tint, color: doc.risk == Risk.none ? C.muted : doc.risk.color, size: 36, iconSize: 19),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Asking about', style: T.sans(12, c: C.muted)),
+              Text(doc.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(15, w: FontWeight.w700)),
+            ]),
+          ),
+          const Icon(Icons.expand_more_rounded, color: C.muted),
+        ]),
+      ),
     );
   }
 
+  /// First-time suggestions: one white row per question.
+  Widget _suggestionCards(List<String> items, LegalDoc doc) => Column(
+        children: [
+          for (final t in items)
+            Tap(
+              onTap: () => _send(t, doc),
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(R.md)),
+                child: Row(children: [
+                  Expanded(child: Text(t, style: T.sans(15, h: 1.35))),
+                  const SizedBox(width: 10),
+                  const Icon(Icons.north_east_rounded, size: 20, color: C.brand),
+                ]),
+              ),
+            ),
+        ],
+      );
+
+  /// Follow-up questions after an answer: a row of pills.
   Widget _suggestions(List<String> items, LegalDoc doc) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -185,13 +206,9 @@ class _AskScreenState extends State<AskScreen> {
                   onTap: () => _send(t, doc),
                   child: Container(
                     constraints: const BoxConstraints(maxWidth: 260),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFD9D7D1)),
-                    ),
-                    child: Text(t, style: T.sans(15, w: FontWeight.w600)),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(999)),
+                    child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(13.5, w: FontWeight.w600)),
                   ),
                 ),
               ),
@@ -204,68 +221,89 @@ class _AskScreenState extends State<AskScreen> {
       return Align(
         alignment: Alignment.centerRight,
         child: Container(
-          margin: const EdgeInsets.only(bottom: 22, left: 24),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(18)),
-          child: Text(m.text, style: T.sans(17.5, h: 1.3)),
+          constraints: const BoxConstraints(maxWidth: 280),
+          margin: const EdgeInsets.only(bottom: 14, left: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: const BoxDecoration(
+            color: C.brand,
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(20),
+              topRight: Radius.circular(20),
+              bottomLeft: Radius.circular(20),
+              bottomRight: Radius.circular(6),
+            ),
+          ),
+          child: Text(m.text, style: T.sans(15, c: Colors.white, h: 1.4)),
         ),
       );
     }
     final a = m.answer!;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 26),
+      padding: const EdgeInsets.only(bottom: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(a.headline, style: T.head(29).copyWith(letterSpacing: -1)),
-          const SizedBox(height: 8),
-          Text.rich(TextSpan(style: T.sans(18, h: 1.35), children: [
-            TextSpan(text: a.body),
-            for (var i = 0; i < a.citations.length; i++)
-              WidgetSpan(
-                alignment: PlaceholderAlignment.top,
-                child: Text('${i + 1}', style: T.sans(11, w: FontWeight.w800)),
-              ),
-          ])),
-          if (a.quote != null) ...[
-            const SizedBox(height: 18),
-            Padding(padding: const EdgeInsets.only(left: 14, right: 14), child: Tag(a.quoteRef ?? '')),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.black.withOpacity(0.04))),
-              child: Text(a.quote!, style: T.sans(16, h: 1.4)),
-            ),
-          ],
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var i = 0; i < a.citations.length; i++)
-                Container(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
-                  decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(10)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Container(
-                      width: 20,
-                      height: 20,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(4)),
-                      child: Text('${i + 1}', style: T.sans(12, w: FontWeight.w700, c: Colors.white)),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(a.headline, style: T.sans(20, w: FontWeight.w700, ls: -0.3, h: 1.25)),
+                const SizedBox(height: 6),
+                Text.rich(TextSpan(style: T.sans(15, h: 1.5), children: [
+                  TextSpan(text: a.body),
+                  for (var i = 0; i < a.citations.length; i++)
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.top,
+                      child: Text('${i + 1}', style: T.sans(10, w: FontWeight.w800, c: C.brand)),
                     ),
-                    const SizedBox(width: 8),
-                    Flexible(child: Text(a.citations[i].label, style: T.sans(15, w: FontWeight.w600))),
-                    if (a.citations[i].verified) ...[
-                      const SizedBox(width: 6),
-                      const Icon(Icons.check_circle_outline, size: 16, color: C.green),
+                ])),
+                if (a.quote != null) ...[
+                  const SizedBox(height: 12),
+                  if ((a.quoteRef ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(a.quoteRef!, style: T.label())),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(14)),
+                    child: Text(a.quote!, style: T.serif(13.5, h: 1.6)),
+                  ),
+                ],
+                if (a.citations.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (var i = 0; i < a.citations.length; i++)
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(7, 6, 12, 6),
+                          decoration: BoxDecoration(color: a.citations[i].verified ? C.greenTint : C.surface, borderRadius: BorderRadius.circular(999)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Container(
+                              width: 20,
+                              height: 20,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(6)),
+                              child: Text('${i + 1}', style: T.sans(11, w: FontWeight.w700, c: Colors.white)),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(a.citations[i].label,
+                                  style: T.sans(13, w: FontWeight.w700, c: a.citations[i].verified ? C.green : C.ink)),
+                            ),
+                            if (a.citations[i].verified) ...[
+                              const SizedBox(width: 6),
+                              const Icon(Icons.verified_rounded, size: 16, color: C.green),
+                            ],
+                          ]),
+                        ),
                     ],
-                  ]),
-                ),
-            ],
+                  ),
+                ],
+              ],
+            ),
           ),
           if (last && a.followUps.isNotEmpty) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             _suggestions(a.followUps, doc),
           ],
         ],
@@ -273,9 +311,8 @@ class _AskScreenState extends State<AskScreen> {
     );
   }
 
-  Widget _inputBar(LegalDoc doc) => Container(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        color: Colors.white,
+  Widget _inputBar(LegalDoc doc) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
         child: ValueListenableBuilder<TextEditingValue>(
           valueListenable: _input,
           builder: (_, v, __) {
@@ -284,20 +321,21 @@ class _AskScreenState extends State<AskScreen> {
               children: [
                 Expanded(
                   child: Container(
-                    height: 56,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(12)),
+                    height: 52,
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    decoration: BoxDecoration(color: C.paper, borderRadius: BorderRadius.circular(999), boxShadow: Shadows.soft),
                     alignment: Alignment.center,
                     child: TextField(
                       controller: _input,
                       onSubmitted: (t) => _send(t, doc),
                       textInputAction: TextInputAction.send,
-                      style: T.sans(17),
+                      cursorColor: C.brand,
+                      style: T.sans(15),
                       decoration: InputDecoration(
                         border: InputBorder.none,
                         isCollapsed: true,
                         hintText: 'Ask in English or Urdu',
-                        hintStyle: T.sans(17, c: C.muted),
+                        hintStyle: T.sans(15, c: C.faint),
                       ),
                     ),
                   ),
@@ -306,10 +344,10 @@ class _AskScreenState extends State<AskScreen> {
                 Tap(
                   onTap: () => has ? _send(_input.text, doc) : _voice(doc),
                   child: Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(12)),
-                    child: Icon(has ? Icons.arrow_upward : Icons.mic_none, color: Colors.white, size: 26),
+                    width: 52,
+                    height: 52,
+                    decoration: const BoxDecoration(color: C.brand, shape: BoxShape.circle),
+                    child: Icon(has ? Icons.arrow_upward_rounded : Icons.mic_rounded, color: Colors.white, size: 24),
                   ),
                 ),
               ],
